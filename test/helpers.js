@@ -37,8 +37,11 @@ export async function startApp(extraConfig = {}) {
   };
 }
 
-/** Ein Besucher mit eigenem Cookie-Speicher. Folgt Weiterleitungen nicht von selbst. */
-export function visitor(base) {
+/**
+ * Ein Besucher mit eigenem Cookie-Speicher. Folgt Weiterleitungen nicht von selbst.
+ * `extraHeaders` gehen bei jeder Anfrage mit, zum Beispiel der Absender hinter einem Proxy.
+ */
+export function visitor(base, extraHeaders = {}) {
   const jar = new Map();
   const cookieHeader = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
   const store = (res) => {
@@ -54,7 +57,7 @@ export function visitor(base) {
   const v = {
     jar,
     async get(path) {
-      const res = await fetch(base + path, { headers: { cookie: cookieHeader() }, redirect: 'manual' });
+      const res = await fetch(base + path, { headers: { ...extraHeaders, cookie: cookieHeader() }, redirect: 'manual' });
       store(res);
       return { status: res.status, location: res.headers.get('location'), headers: res.headers, text: await res.text() };
     },
@@ -73,7 +76,7 @@ export function visitor(base) {
       }
       const res = await fetch(base + path, {
         method: 'POST',
-        headers: { cookie: cookieHeader(), 'content-type': 'application/x-www-form-urlencoded' },
+        headers: { ...extraHeaders, cookie: cookieHeader(), 'content-type': 'application/x-www-form-urlencoded' },
         body,
         redirect: 'manual',
       });

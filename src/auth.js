@@ -137,6 +137,23 @@ export function findInvite(db, token) {
 // ---------------------------------------------------------------------------
 // Bremse gegen Raten: höchstens `max` Versuche je Schlüssel im Zeitfenster
 
+/**
+ * Macht aus einer Internet-Adresse den Absender, der gezählt wird.
+ * Ein IPv6-Anschluss hat Milliarden eigener Adressen. Gezählt wird deshalb sein Netz (/64).
+ */
+export function senderKey(ip) {
+  const raw = String(ip || '').trim().toLowerCase().split('%')[0];
+  if (!raw) return 'unbekannt';
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(raw);
+  if (mapped) return mapped[1];
+  if (!raw.includes(':')) return raw;
+  const [head, tail] = raw.split('::');
+  const front = head ? head.split(':') : [];
+  const back = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? front : [...front, ...Array(Math.max(0, 8 - front.length - back.length)).fill('0'), ...back];
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+
 export function createLimiter({ max = 8, windowMs = 15 * 60 * 1000 } = {}) {
   const hits = new Map();
   return {
@@ -150,6 +167,8 @@ export function createLimiter({ max = 8, windowMs = 15 * 60 * 1000 } = {}) {
       if (!h || h.until <= now) hits.set(key, { count: 1, until: now + windowMs });
       else h.count += 1;
       if (hits.size > 5000) for (const [k, v] of hits) if (v.until <= now) hits.delete(k);
+      // Feste Obergrenze, damit ein Angriff den Speicher nicht füllt. Die ältesten Einträge gehen zuerst.
+      if (hits.size > 20000) for (const k of hits.keys()) { hits.delete(k); if (hits.size <= 15000) break; }
     },
     reset(key) {
       hits.delete(key);

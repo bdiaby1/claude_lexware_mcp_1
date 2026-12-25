@@ -111,7 +111,9 @@ Vier Werkzeuge, alle nur lesend: `mein_filter`, `aktuelle_ausgabe`, `projekte_su
 
 - Passwörter sind mit scrypt gehasht. Sitzungen, Einladungen und Schlüssel liegen nur als Hash in der Datenbank.
 - Jedes Formular trägt ein Geheimnis gegen fremde Aufrufe (CSRF).
-- Die Anmeldung sperrt nach acht Fehlversuchen für 15 Minuten.
+- Die Anmeldung sperrt für 15 Minuten: nach acht Fehlversuchen je Absender und Konto, nach 40 je Absender und nach 20 je Konto, egal von wo.
+- Bei IPv6 zählt das Netz (/64) als ein Absender. Wechselnde Adressen aus einem Anschluss umgehen die Sperre nicht.
+- Die Grenze je Konto hat einen Preis: Wer die E-Mail kennt, kann das Konto mit 20 falschen Versuchen für 15 Minuten aussperren. Wer schon angemeldet ist, merkt davon nichts.
 - Eine strenge Content-Security-Policy erlaubt nur eigene Skripte und Stile.
 - Alle Datenbankabfragen sind vorbereitet. Jede Ausgabe im HTML wird maskiert.
 - Kunden sind über ihr Lizenzgebiet getrennt. Das prüfen die Tests.
@@ -126,7 +128,7 @@ Vier Werkzeuge, alle nur lesend: `mein_filter`, `aktuelle_ausgabe`, `projekte_su
 npm test
 ```
 
-43 Tests prüfen Anmeldung, Formularschutz, Trennung der Kunden, den Weg einer Meldung, den Leser, den Konnektor und den Betrieb.
+47 Tests prüfen Anmeldung, Formularschutz, Trennung der Kunden, den Weg einer Meldung, den Leser, den Konnektor und den Betrieb.
 
 ## Betrieb
 

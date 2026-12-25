@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createLimiter, senderKey } from '../src/auth.js';
 import { PASSWORD, addAdmin, addCustomer, startApp, visitor } from './helpers.js';
 
 test('Ohne Anmeldung führt jede Seite zur Anmeldung', async () => {
@@ -178,4 +179,70 @@ test('Passwort ändern meldet überall ab', async () => {
   } finally {
     await app.stop();
   }
+});
+
+test('Absender: IPv4 zählt als Adresse, IPv6 als Netz', () => {
+  assert.equal(senderKey('203.0.113.7'), '203.0.113.7');
+  assert.equal(senderKey('::ffff:203.0.113.7'), '203.0.113.7');
+  assert.equal(senderKey('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), '2001:db8:1:2::/64');
+  assert.equal(senderKey('2001:DB8:1:2::5'), '2001:db8:1:2::/64');
+  assert.equal(senderKey('2001:0db8:0001:0002::1'), '2001:db8:1:2::/64');
+  assert.equal(senderKey('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.equal(senderKey('fe80::1%eth0'), 'fe80:0:0:0::/64');
+  assert.equal(senderKey('::1'), '0:0:0:0::/64');
+  assert.equal(senderKey(''), 'unbekannt');
+  assert.equal(senderKey(undefined), 'unbekannt');
+});
+
+test('Wechselnde IPv6-Adressen aus einem Netz umgehen die Sperre nicht', async () => {
+  const app = await startApp({ trustProxy: 1 });
+  try {
+    const admin = await addAdmin(app.db);
+    for (let i = 0; i < 8; i += 1) {
+      const v = visitor(app.url, { 'x-forwarded-for': `2001:db8:1:2::${i + 1}` });
+      assert.equal((await v.login(admin.email, `falsch-${i}-xxxxx`)).status, 401);
+    }
+    const gleichesNetz = visitor(app.url, { 'x-forwarded-for': '2001:db8:1:2:ffff::99' });
+    assert.equal((await gleichesNetz.login(admin.email)).status, 429);
+
+    // Ein anderes Netz ist ein anderer Absender.
+    const anderesNetz = visitor(app.url, { 'x-forwarded-for': '2001:db8:1:3::1' });
+    assert.equal((await anderesNetz.login(admin.email)).status, 303);
+  } finally {
+    await app.stop();
+  }
+});
+
+test('Nach zwanzig Fehlversuchen ist ein Konto für jeden Absender gesperrt', async () => {
+  const app = await startApp({ trustProxy: 1 });
+  try {
+    const admin = await addAdmin(app.db);
+    const zweites = await addAdmin(app.db, 'zweite@test.example');
+    const von = (n) => visitor(app.url, { 'x-forwarded-for': `198.51.100.${n}` });
+
+    // Zwanzig Absender, je ein Versuch: Keine Grenze je Absender greift.
+    for (let i = 1; i <= 20; i += 1) assert.equal((await von(i).login(admin.email, `falsch-${i}-xxxxx`)).status, 401);
+
+    // Der nächste Absender kommt nicht mehr durch, auch nicht mit dem richtigen Passwort.
+    assert.equal((await von(21).login(admin.email)).status, 429);
+
+    // Ein anderes Konto ist nicht betroffen.
+    assert.equal((await von(22).login(zweites.email)).status, 303);
+
+    // Eine Adresse ohne Konto verhält sich genauso. So verrät die Sperre nicht, wen es gibt.
+    for (let i = 1; i <= 20; i += 1) assert.equal((await von(100 + i).login('niemand@test.example', 'falsch-xxxxx-1')).status, 401);
+    assert.equal((await von(121).login('niemand@test.example', 'falsch-xxxxx-1')).status, 429);
+  } finally {
+    await app.stop();
+  }
+});
+
+test('Die Sperre vergisst die ältesten Einträge, bevor der Speicher wächst', () => {
+  const limiter = createLimiter({ max: 2 });
+  for (let i = 0; i < 20001; i += 1) limiter.fail(`absender-${i}`);
+  limiter.fail('absender-20000');
+  // Der jüngste Eintrag zählt weiter, der älteste ist vergessen.
+  assert.equal(limiter.blocked('absender-20000'), true);
+  limiter.fail('absender-0');
+  assert.equal(limiter.blocked('absender-0'), false);
 });

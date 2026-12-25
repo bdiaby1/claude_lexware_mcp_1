@@ -3,7 +3,7 @@
 
 import express from 'express';
 import { z } from 'zod';
-import { createLimiter, safeEqual, sha256 } from './auth.js';
+import { createLimiter, safeEqual, senderKey, sha256 } from './auth.js';
 import { ALL_REGION_CODES, EVENT_KINDS, PROJECT_TYPES, isValidDate, todayBerlin } from './core.js';
 import { addDraft } from './radar.js';
 
@@ -49,9 +49,9 @@ export function apiRoutes({ db }) {
   r.post('/meldungen', (req, res) => {
     const key = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '')?.[1] || '';
     const stored = db.setting('ingest_hash');
-    if (limiter.blocked(req.ip)) return res.status(429).json({ fehler: 'Zu viele Versuche. Bitte später noch einmal.' });
+    if (limiter.blocked(senderKey(req.ip))) return res.status(429).json({ fehler: 'Zu viele Versuche. Bitte später noch einmal.' });
     if (!stored || !key || !safeEqual(sha256(key), stored)) {
-      limiter.fail(req.ip);
+      limiter.fail(senderKey(req.ip));
       return res.status(401).json({ fehler: 'Kein gültiger Schlüssel.' });
     }
     const list = req.body?.meldungen;

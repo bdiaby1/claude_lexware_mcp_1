@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   CSRF_COOKIE, SESSION_COOKIE, SESSION_DAYS, clearCookie, createLimiter, createSession, destroySession, findInvite,
+  senderKey,
   findSession, hashPassword, newToken, parseCookies, passwordProblem, purgeExpired, safeEqual, setCookie, sha256, verifyPassword,
 } from './auth.js';
 import { mcpHandler, mcpMethodNotAllowed } from './mcp.js';
@@ -26,6 +27,8 @@ export function createApp({ config, db }) {
   const loginLimiter = createLimiter();
   // Zweite Grenze je Absender, damit niemand viele Konten nacheinander durchprobiert.
   const ipLimiter = createLimiter({ max: 40 });
+  // Dritte Grenze je Konto, egal von wo. Sie hält auch, wenn ein Angreifer viele Absender hat.
+  const accountLimiter = createLimiter({ max: 20 });
 
   app.disable('x-powered-by');
   app.set('trust proxy', (config.trustProxy ?? (config.production ? 1 : 0)) || false);
@@ -135,8 +138,10 @@ export function createApp({ config, db }) {
   app.post('/anmelden', async (req, res) => {
     const email = String(req.body.email || '').trim().slice(0, 200);
     const password = String(req.body.password || '');
-    const key = `${req.ip}|${email.toLowerCase()}`;
-    if (loginLimiter.blocked(key) || ipLimiter.blocked(req.ip)) {
+    const sender = senderKey(req.ip);
+    const account = email.toLowerCase();
+    const key = `${sender}|${account}`;
+    if (loginLimiter.blocked(key) || ipLimiter.blocked(sender) || accountLimiter.blocked(account)) {
       warn(`Anmeldung gesperrt, zu viele Versuche. ${origin(req)}`);
       return send(res, loginPage(ctxOf(req), { email, error: 'Zu viele Versuche. Bitte warten Sie 15 Minuten.' }), 429);
     }
@@ -144,7 +149,8 @@ export function createApp({ config, db }) {
     const ok = await verifyPassword(password, user?.password_hash);
     if (!user || !ok) {
       loginLimiter.fail(key);
-      ipLimiter.fail(req.ip);
+      ipLimiter.fail(sender);
+      accountLimiter.fail(account);
       warn(`Anmeldung fehlgeschlagen. ${origin(req)}`);
       return send(res, loginPage(ctxOf(req), { email, error: 'E-Mail oder Passwort stimmt nicht.' }), 401);
     }
