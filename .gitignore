@@ -1,0 +1,9 @@
+node_modules/
+data/
+demo-daten/
+.env
+.env.*
+*.db
+*.db-journal
+*.log
+.DS_Store
