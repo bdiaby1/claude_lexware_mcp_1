@@ -58,6 +58,31 @@ export function invitePage(ctx, { token, user, error = '' }) {
   });
 }
 
+/** Ersteinrichtung: das erste Konto der Redaktion. Der Link gilt nur, solange es noch keines gibt. */
+export function firstAdminPage(ctx, { token, form = {}, error = '' }) {
+  return authLayout(ctx, {
+    title: 'Ersteinrichtung',
+    body: html`
+      <h2>Ersteinrichtung</h2>
+      <p class="muted">Legen Sie das erste Konto für die Redaktion an. Dieser Link gilt nur einmal.</p>
+      ${errorBox(error)}
+      <form method="post" action="/ersteinrichtung/${token}" class="form">
+        ${csrfField(ctx.csrf)}
+        <label class="field"><span>Ihr Name</span>
+          <input type="text" name="name" value="${form.name || ''}" autocomplete="name" maxlength="120" required autofocus></label>
+        <label class="field"><span>E-Mail</span>
+          <input type="email" name="email" value="${form.email || ''}" autocomplete="username" maxlength="160" required>
+          <small>Damit melden Sie sich künftig an.</small></label>
+        <label class="field"><span>Neues Passwort</span>
+          <input type="password" name="password" autocomplete="new-password" minlength="10" required>
+          <small>Mindestens 10 Zeichen.</small></label>
+        <label class="field"><span>Passwort wiederholen</span>
+          <input type="password" name="password2" autocomplete="new-password" minlength="10" required></label>
+        <button class="btn primary block">Konto anlegen und starten</button>
+      </form>`,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Einrichtung in fünf Fragen (auch als "Mein Radar" zum Ändern)
 

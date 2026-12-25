@@ -140,8 +140,16 @@ function norm(v) {
 }
 
 export function openDb(file) {
-  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  // Ordner und Datei gehören nur dem eigenen Konto. Das zählt auf einem Server, den sich mehrere Kunden teilen.
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const raw = new DatabaseSync(file);
+  if (file !== ':memory:') {
+    try {
+      fs.chmodSync(file, 0o600);
+    } catch {
+      // Manche Dateisysteme kennen keine Rechte. Dann bleibt es beim Standard.
+    }
+  }
   raw.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   raw.exec(SCHEMA);
 

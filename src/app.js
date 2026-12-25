@@ -5,13 +5,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   CSRF_COOKIE, SESSION_COOKIE, SESSION_DAYS, clearCookie, createLimiter, createSession, destroySession, findInvite,
-  findSession, hashPassword, newToken, parseCookies, passwordProblem, purgeExpired, safeEqual, setCookie, verifyPassword,
+  findSession, hashPassword, newToken, parseCookies, passwordProblem, purgeExpired, safeEqual, setCookie, sha256, verifyPassword,
 } from './auth.js';
 import { mcpHandler, mcpMethodNotAllowed } from './mcp.js';
 import { apiRoutes } from './routes-api.js';
 import { customerRoutes } from './routes-kunde.js';
 import { adminRoutes } from './routes-redaktion.js';
-import { invitePage, loginPage } from './views.js';
+import { firstAdminPage, invitePage, loginPage } from './views.js';
 import { messagePage } from './ui.js';
 
 const CSP = [
@@ -28,7 +28,15 @@ export function createApp({ config, db }) {
   const ipLimiter = createLimiter({ max: 40 });
 
   app.disable('x-powered-by');
-  app.set('trust proxy', config.production ? 1 : false);
+  app.set('trust proxy', (config.trustProxy ?? (config.production ? 1 : 0)) || false);
+
+  // Hinter einem Proxy kommt die Anfrage bei der App ohne Verschlüsselung an.
+  // Gilt für die App eine https-Adresse, bekommen Cookies deshalb immer das Kennzeichen Secure.
+  const httpsOnly = config.baseUrl.startsWith('https://');
+  app.use((req, res, next) => {
+    req.secureCookies = httpsOnly || req.secure;
+    next();
+  });
 
   const send = (res, page, status = 200) => res.status(status).type('html').send(String(page));
   const ctxOf = (req) => ({
@@ -50,6 +58,8 @@ export function createApp({ config, db }) {
       'Referrer-Policy': 'same-origin',
       'X-Frame-Options': 'SAMEORIGIN',
       'Permissions-Policy': 'geolocation=(), camera=(), microphone=()',
+      // Ein Bereich hinter einer Anmeldung gehört in keine Suchmaschine.
+      'X-Robots-Tag': 'noindex, nofollow',
     });
     if (config.production) res.set('Strict-Transport-Security', 'max-age=31536000');
     next();
@@ -59,6 +69,7 @@ export function createApp({ config, db }) {
     index: false, maxAge: config.production ? '7d' : 0,
   }));
   app.get('/healthz', (req, res) => res.type('text').send('ok'));
+  app.get('/robots.txt', (req, res) => res.type('text').send('User-agent: *\nDisallow: /\n'));
 
   // --- Schnittstellen mit Schlüssel (ohne Cookies) --------------------------
   app.use('/api', express.json({ limit: '2mb' }), apiRoutes(tools));
@@ -79,7 +90,7 @@ export function createApp({ config, db }) {
       let anon = req.cookies[CSRF_COOKIE];
       if (!anon || !/^[\w-]{20,60}$/.test(anon)) {
         anon = newToken(18);
-        setCookie(res, CSRF_COOKIE, anon, { maxAge: 86400, secure: req.secure });
+        setCookie(res, CSRF_COOKIE, anon, { maxAge: 86400, secure: req.secureCookies });
       }
       req.csrf = anon;
     }
@@ -101,8 +112,8 @@ export function createApp({ config, db }) {
   const startSession = (req, res, userId) => {
     destroySession(db, req.sessionToken);
     const { token } = createSession(db, userId);
-    setCookie(res, SESSION_COOKIE, token, { maxAge: SESSION_DAYS * 86400, secure: req.secure });
-    clearCookie(res, CSRF_COOKIE, req.secure);
+    setCookie(res, SESSION_COOKIE, token, { maxAge: SESSION_DAYS * 86400, secure: req.secureCookies });
+    clearCookie(res, CSRF_COOKIE, req.secureCookies);
   };
 
   app.get('/', (req, res) => {
@@ -137,7 +148,7 @@ export function createApp({ config, db }) {
 
   app.post('/abmelden', (req, res) => {
     destroySession(db, req.sessionToken);
-    clearCookie(res, SESSION_COOKIE, req.secure);
+    clearCookie(res, SESSION_COOKIE, req.secureCookies);
     res.redirect(303, '/anmelden');
   });
 
@@ -164,6 +175,49 @@ export function createApp({ config, db }) {
     db.run('DELETE FROM sessions WHERE user_id = ?', user.id);
     startSession(req, res, user.id);
     return res.redirect(303, '/');
+  });
+
+  // --- Ersteinrichtung: das erste Konto der Redaktion -------------------------
+  // Der Link ist nur offen, solange SETUP_TOKEN gesetzt ist und es noch kein Konto der Redaktion gibt.
+  // Danach gilt er nie wieder. So braucht niemand ein Standard-Passwort und niemand einen Zugang zum Server.
+  const noAdminYet = () => db.get("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'").n === 0;
+  const setupOpen = (token) => Boolean(config.setupToken)
+    && safeEqual(sha256(token), sha256(config.setupToken))
+    && noAdminYet();
+
+  app.get('/ersteinrichtung/:token', (req, res) => {
+    if (!setupOpen(req.params.token)) return inviteGone(req, res);
+    return send(res, firstAdminPage(ctxOf(req), { token: req.params.token }));
+  });
+
+  app.post('/ersteinrichtung/:token', async (req, res) => {
+    const { token } = req.params;
+    if (!setupOpen(token)) return inviteGone(req, res);
+    const form = {
+      name: String(req.body.name || '').trim().slice(0, 120),
+      email: String(req.body.email || '').trim().toLowerCase().slice(0, 160),
+    };
+    const pw = String(req.body.password || '');
+    let problem = null;
+    if (!form.name) problem = 'Bitte geben Sie Ihren Namen an.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) problem = 'Bitte geben Sie eine gültige E-Mail-Adresse an.';
+    else if (db.get('SELECT 1 AS x FROM users WHERE email = ?', form.email)) problem = 'Diese E-Mail-Adresse ist schon vergeben.';
+    else problem = passwordProblem(pw) || (pw !== String(req.body.password2 || '') ? 'Die beiden Passwörter sind nicht gleich.' : null);
+    if (problem) return send(res, firstAdminPage(ctxOf(req), { token, form, error: problem }), 422);
+
+    const hash = await hashPassword(pw);
+    // Die Prüfung läuft in der Transaktion noch einmal. Zwei gleichzeitige Aufrufe ergeben so nur ein Konto.
+    const userId = db.tx(() => {
+      if (!noAdminYet()) return null;
+      const r = db.run(
+        "INSERT INTO users (email, name, role, password_hash, created_at) VALUES (?, ?, 'admin', ?, ?)",
+        form.email, form.name, hash, new Date().toISOString(),
+      );
+      return Number(r.lastInsertRowid);
+    });
+    if (!userId) return inviteGone(req, res);
+    startSession(req, res, userId);
+    return res.redirect(303, '/redaktion');
   });
 
   app.use('/redaktion', adminRoutes(tools));

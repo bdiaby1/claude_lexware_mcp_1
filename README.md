@@ -49,6 +49,8 @@ npm run admin -- name@firma.de "Vorname Nachname"
 
 Der Befehl zeigt einen Einladungslink. Dort setzt die Person ihr Passwort. Es gibt kein Standard-Passwort.
 
+Auf einem Server ohne Kommandozeile geht es über die Ersteinrichtung, siehe [Betrieb](#betrieb).
+
 ## Einstellungen
 
 Alle Einstellungen kommen aus der Umgebung. Im Code steht kein Geheimnis.
@@ -56,12 +58,15 @@ Alle Einstellungen kommen aus der Umgebung. Im Code steht kein Geheimnis.
 | Variable | Bedeutung | Standard |
 |---|---|---|
 | `PORT` | Port der App | `3000` |
-| `DATA_DIR` | Ordner für die Datenbank | `./data` |
+| `DATA_DIR` | Ordner für die Datenbank. Im Betrieb Pflicht. Er liegt außerhalb des Code-Ordners. | `./data` |
 | `BASE_URL` | Öffentliche Adresse, für Links in Mails und im Konnektor | `http://localhost:PORT` |
-| `NODE_ENV` | `production` schaltet sichere Cookies und HSTS ein | leer |
+| `NODE_ENV` | `production` schaltet den Betrieb ein: HSTS, Proxy, Pflicht für `DATA_DIR` | leer |
+| `TRUST_PROXY` | Zahl der Proxys vor der App | im Betrieb `1`, sonst `0` |
+| `SETUP_TOKEN` | Schlüssel für die Ersteinrichtung, mindestens 32 Zeichen | leer |
+| `DEMO_DATA` | `1` füllt eine leere Datenbank beim Start mit erfundenen Beispielen, ohne Passwörter | leer |
 | `SMTP_URL` | Postfach für den Versand, zum Beispiel `smtps://nutzer:passwort@host:465` | leer |
 | `MAIL_FROM` | Absender der Montags-Mail | leer |
-| `DEMO_PASSWORD` | Passwort für die Beispieldaten. Fehlt es, wird eines erzeugt. | leer |
+| `DEMO_PASSWORD` | Passwort für `npm run demo`. Fehlt es, wird eines erzeugt. | leer |
 
 Ohne `SMTP_URL` und `MAIL_FROM` bleibt jede Mail im Postausgang. Die Vorschau funktioniert trotzdem.
 
@@ -110,6 +115,9 @@ Vier Werkzeuge, alle nur lesend: `mein_filter`, `aktuelle_ausgabe`, `projekte_su
 - Eine strenge Content-Security-Policy erlaubt nur eigene Skripte und Stile.
 - Alle Datenbankabfragen sind vorbereitet. Jede Ausgabe im HTML wird maskiert.
 - Kunden sind über ihr Lizenzgebiet getrennt. Das prüfen die Tests.
+- Gilt eine https-Adresse, tragen alle Cookies das Kennzeichen `Secure`.
+- Suchmaschinen bleiben draußen: `robots.txt` und `X-Robots-Tag`.
+- Die Datenbank-Datei gehört nur dem eigenen Konto (Rechte `600`).
 
 ## Tests
 
@@ -117,13 +125,29 @@ Vier Werkzeuge, alle nur lesend: `mein_filter`, `aktuelle_ausgabe`, `projekte_su
 npm test
 ```
 
-33 Tests prüfen Anmeldung, Formularschutz, Trennung der Kunden, den Weg einer Meldung, den Leser und den Konnektor.
+42 Tests prüfen Anmeldung, Formularschutz, Trennung der Kunden, den Weg einer Meldung, den Leser, den Konnektor und den Betrieb.
 
 ## Betrieb
 
-- Die App gehört hinter einen Dienst, der HTTPS liefert. Dann `NODE_ENV=production` setzen.
+- Die App gehört hinter einen Dienst, der HTTPS liefert. Dann `NODE_ENV=production` und `BASE_URL` mit `https://` setzen.
+- `DATA_DIR` zeigt auf einen Ordner außerhalb des Code-Ordners. Viele Hoster liefern den Code-Ordner als Website aus. Die Datenbank darf dort nie liegen.
 - Alle Daten liegen in einer Datei: `DATA_DIR/projektradar.db`. Diese Datei regelmäßig sichern.
 - `/healthz` antwortet mit `ok`, solange die App läuft.
+- Die App läuft auf Node.js 22 (ab 22.13) und 24.
+
+### Ersteinrichtung
+
+So entsteht das erste Konto der Redaktion ohne Kommandozeile und ohne Standard-Passwort:
+
+1. `SETUP_TOKEN` auf einen langen Zufallswert setzen, zum Beispiel mit `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`.
+2. `BASE_URL/ersteinrichtung/SETUP_TOKEN` öffnen. Name, E-Mail und Passwort eintragen.
+3. Fertig. Der Link gilt nur, solange es noch kein Konto der Redaktion gibt. Danach ist er für immer zu.
+
+### Beispieldaten im Internet
+
+`DEMO_DATA=1` füllt eine leere Datenbank beim ersten Start mit den erfundenen Beispielen. Dabei entsteht kein Konto mit Passwort.
+Die Redaktion kommt über die Ersteinrichtung. Für die Sicht eines Kunden erzeugt sie unter **Kunden** einen Einladungslink.
+Für einen Neuanfang ohne Beispiele: `DEMO_DATA` entfernen und mit einem leeren `DATA_DIR` starten.
 
 ## Noch offen
 
@@ -141,9 +165,10 @@ src/core.js            Regeln: Phasen, Gebiete, Filter, Formate
 src/db.js              Datenbank und Tabellen
 src/auth.js            Passwörter, Sitzungen, Einladungen, Sperre
 src/radar.js           Kunden, Wunschliste, Archiv, Redaktion, Ausgaben
+src/demo.js            Erfundene Beispieldaten
 src/mail.js            Montags-Mail und Postausgang
 src/mcp.js             Konnektor
-src/app.js             Schutz-Header, Sitzung, Routen
+src/app.js             Schutz-Header, Sitzung, Ersteinrichtung, Routen
 src/routes-*.js        Seiten für Kunden, Redaktion und die Annahmestelle
 src/views*.js, ui.js   HTML
 public/                Stile, Skript, Schriften, Bilder

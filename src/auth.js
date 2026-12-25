@@ -13,6 +13,8 @@ export const CSRF_COOKIE = 'pr_csrf';
 export const SESSION_DAYS = 14;
 export const INVITE_DAYS = 14;
 export const MIN_PASSWORD = 10;
+/** Platzhalter für ein Konto ohne nutzbares Passwort. Kein Passwort passt darauf, also meldet sich damit niemand an. */
+export const LOCKED_PASSWORD = '!';
 
 export const newToken = (bytes = 32) => crypto.randomBytes(bytes).toString('base64url');
 export const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');

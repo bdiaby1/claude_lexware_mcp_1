@@ -460,7 +460,7 @@ export function adminRoutes({ config, db, send, ctxOf }) {
     if (problem) return showAccount(req, res, { pwError: problem }, 422);
     db.run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(pw), user.id);
     destroyUserSessions(db, user.id);
-    clearCookie(res, SESSION_COOKIE, req.secure);
+    clearCookie(res, SESSION_COOKIE, req.secureCookies);
     return res.redirect(303, '/anmelden');
   });
 
