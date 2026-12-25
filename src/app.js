@@ -39,6 +39,12 @@ export function createApp({ config, db }) {
   });
 
   const send = (res, page, status = 200) => res.status(status).type('html').send(String(page));
+  // Protokoll für den Betreiber. Es nennt den Absender, aber nie E-Mail oder Passwort.
+  const warn = config.quiet ? () => {} : (text) => console.warn(text);
+  const origin = (req) => {
+    const chain = String(req.headers['x-forwarded-for'] || '').split(',').filter((s) => s.trim()).length;
+    return `Absender: ${req.ip}, Proxys davor: ${chain}`;
+  };
   const ctxOf = (req) => ({
     user: req.user,
     csrf: req.csrf,
@@ -131,6 +137,7 @@ export function createApp({ config, db }) {
     const password = String(req.body.password || '');
     const key = `${req.ip}|${email.toLowerCase()}`;
     if (loginLimiter.blocked(key) || ipLimiter.blocked(req.ip)) {
+      warn(`Anmeldung gesperrt, zu viele Versuche. ${origin(req)}`);
       return send(res, loginPage(ctxOf(req), { email, error: 'Zu viele Versuche. Bitte warten Sie 15 Minuten.' }), 429);
     }
     const user = db.get('SELECT * FROM users WHERE email = ? AND active = 1', email);
@@ -138,6 +145,7 @@ export function createApp({ config, db }) {
     if (!user || !ok) {
       loginLimiter.fail(key);
       ipLimiter.fail(req.ip);
+      warn(`Anmeldung fehlgeschlagen. ${origin(req)}`);
       return send(res, loginPage(ctxOf(req), { email, error: 'E-Mail oder Passwort stimmt nicht.' }), 401);
     }
     loginLimiter.reset(key);

@@ -260,6 +260,34 @@ test('Gilt eine https-Adresse, tragen alle Cookies das Kennzeichen Secure', asyn
   }
 });
 
+test('Fehlgeschlagene Anmeldungen stehen im Protokoll, ohne E-Mail und ohne Passwort', async () => {
+  const lines = [];
+  const original = console.warn;
+  console.warn = (...parts) => lines.push(parts.join(' '));
+  const app = await startApp({ quiet: false });
+  try {
+    await addAdmin(app.db);
+    const v = visitor(app.url);
+    await v.login('niemand@test.example', 'ein-falsches-passwort');
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /^Anmeldung fehlgeschlagen\. Absender: (::ffff:)?127\.0\.0\.1, Proxys davor: 0$/);
+    assert.doesNotMatch(lines[0], /niemand|falsches/);
+
+    // Eine gelungene Anmeldung schreibt nichts.
+    assert.equal((await v.login('redaktion@test.example')).status, 303);
+    assert.equal(lines.length, 1);
+
+    // Nach acht Fehlversuchen meldet das Protokoll die Sperre.
+    const w = visitor(app.url);
+    for (let i = 0; i < 9; i += 1) await w.login('redaktion@test.example', 'ein-falsches-passwort');
+    assert.equal(lines.filter((l) => l.startsWith('Anmeldung fehlgeschlagen')).length, 9);
+    assert.equal(lines.filter((l) => l.startsWith('Anmeldung gesperrt')).length, 1);
+  } finally {
+    console.warn = original;
+    await app.stop();
+  }
+});
+
 test('Suchmaschinen bleiben draußen', async () => {
   const app = await startApp();
   try {

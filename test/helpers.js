@@ -15,6 +15,7 @@ export async function startApp(extraConfig = {}) {
     dataDir: '',
     baseUrl: 'http://test.local',
     production: false,
+    quiet: true,
     smtpUrl: '',
     mailFrom: '',
     product: 'Projektradar',

@@ -118,6 +118,7 @@ Vier Werkzeuge, alle nur lesend: `mein_filter`, `aktuelle_ausgabe`, `projekte_su
 - Gilt eine https-Adresse, tragen alle Cookies das Kennzeichen `Secure`.
 - Suchmaschinen bleiben draußen: `robots.txt` und `X-Robots-Tag`.
 - Die Datenbank-Datei gehört nur dem eigenen Konto (Rechte `600`).
+- Fehlgeschlagene Anmeldungen stehen im Protokoll, mit Absender, aber ohne E-Mail und ohne Passwort.
 
 ## Tests
 
@@ -125,7 +126,7 @@ Vier Werkzeuge, alle nur lesend: `mein_filter`, `aktuelle_ausgabe`, `projekte_su
 npm test
 ```
 
-42 Tests prüfen Anmeldung, Formularschutz, Trennung der Kunden, den Weg einer Meldung, den Leser, den Konnektor und den Betrieb.
+43 Tests prüfen Anmeldung, Formularschutz, Trennung der Kunden, den Weg einer Meldung, den Leser, den Konnektor und den Betrieb.
 
 ## Betrieb
 
@@ -134,6 +135,7 @@ npm test
 - Alle Daten liegen in einer Datei: `DATA_DIR/projektradar.db`. Diese Datei regelmäßig sichern.
 - `/healthz` antwortet mit `ok`, solange die App läuft.
 - Die App läuft auf Node.js 22 (ab 22.13) und 24.
+- `TRUST_PROXY` muss zur Zahl der Proxys vor der App passen. Sonst sieht die Sperre gegen Passwort-Raten nicht den Besucher, sondern den Proxy. Das Protokoll hilft beim Einstellen: Nach einer falschen Anmeldung nennt es den Absender, den die App sieht.
 
 ### Ersteinrichtung
 
