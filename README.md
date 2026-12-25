@@ -117,7 +117,7 @@ Vier Werkzeuge, alle nur lesend: `mein_filter`, `aktuelle_ausgabe`, `projekte_su
 npm test
 ```
 
-32 Tests prüfen Anmeldung, Formularschutz, Trennung der Kunden, den Weg einer Meldung, den Leser und den Konnektor.
+33 Tests prüfen Anmeldung, Formularschutz, Trennung der Kunden, den Weg einer Meldung, den Leser und den Konnektor.
 
 ## Betrieb
 

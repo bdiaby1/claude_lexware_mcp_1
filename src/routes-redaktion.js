@@ -12,7 +12,7 @@ import {
 import { buildOutbox, mailReady, sendOutbox } from './mail.js';
 import {
   addDraft, adminProjects, closeEdition, createCustomer, editionEvents, getCustomer, getEdition, getEvent, getProject,
-  inbox, listCustomers, listEditions, projectEvents, rejectEvent, releaseEvent, reopenEvent, saveDraft,
+  inbox, latestEdition, listCustomers, listEditions, projectEvents, rejectEvent, releaseEvent, reopenEvent, saveDraft,
   similarProjects, stats, updateProject, waitingEvents,
 } from './radar.js';
 import {
@@ -285,6 +285,10 @@ export function adminRoutes({ config, db, send, ctxOf }) {
 
   r.post('/ausgaben', (req, res) => {
     const date = isValidDate(req.body.date) ? req.body.date : todayBerlin();
+    // Ausgaben folgen aufeinander. Ein Datum vor der letzten Ausgabe würde die Reihenfolge für Kunden verdrehen.
+    const last = latestEdition(db);
+    const latestAllowed = new Date(Date.parse(`${todayBerlin()}T12:00:00Z`) + 7 * 86400000).toISOString().slice(0, 10);
+    if ((last && date < last.date) || date > latestAllowed) return res.redirect(303, '/redaktion/ausgaben?m=datum');
     const edition = closeEdition(db, date);
     if (!edition) return res.redirect(303, '/redaktion/ausgaben?m=keine_meldungen');
     buildOutbox(db, edition, config.baseUrl);

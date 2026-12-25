@@ -91,6 +91,28 @@ test('Der Weg einer Meldung: aufnehmen, prüfen, freigeben, Ausgabe, Postausgang
   }
 });
 
+test('Ausgabe: das Datum darf nicht vor der letzten Ausgabe und nicht weit in der Zukunft liegen', async () => {
+  const s = await szene();
+  try {
+    const from = '/redaktion/meldung/neu';
+    await s.red.post('/redaktion/meldung', { ...FORM, ...CHECKS, action: 'freigeben' }, { from });
+    await s.red.post('/redaktion/ausgaben', { date: '2026-12-14' }, { from: '/redaktion/ausgaben' });
+    await s.red.post('/redaktion/meldung', { ...FORM, ...CHECKS, kind: 'baugenehmigung', event_date: '2026-12-16', action: 'freigeben' }, { from });
+
+    const alt = await s.red.post('/redaktion/ausgaben', { date: '2026-12-07' }, { from: '/redaktion/ausgaben' });
+    assert.equal(alt.location, '/redaktion/ausgaben?m=datum');
+    const fern = await s.red.post('/redaktion/ausgaben', { date: '2099-01-04' }, { from: '/redaktion/ausgaben' });
+    assert.equal(fern.location, '/redaktion/ausgaben?m=datum');
+    assert.equal(s.app.db.get('SELECT COUNT(*) AS n FROM editions').n, 1);
+    assert.match((await s.red.get('/redaktion/ausgaben?m=datum')).text, /Das Datum passt nicht/);
+
+    const ok = await s.red.post('/redaktion/ausgaben', { date: '2026-12-21' }, { from: '/redaktion/ausgaben' });
+    assert.match(ok.location, /^\/redaktion\/ausgaben\/2\?m=ausgabe$/);
+  } finally {
+    await s.app.stop();
+  }
+});
+
 test('Ein zweites Ereignis rückt das Projekt in die nächste Phase', async () => {
   const s = await szene();
   try {

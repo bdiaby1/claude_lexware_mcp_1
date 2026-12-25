@@ -105,6 +105,7 @@ const MESSAGES = {
   zurueck: ['ok', 'Die Meldung liegt wieder im Eingang.'],
   ausgabe: ['ok', 'Die Ausgabe ist abgeschlossen. Die Mails liegen im Postausgang.'],
   keine_meldungen: ['warn', 'Es gibt keine freigegebenen Meldungen. Eine Ausgabe braucht mindestens eine.'],
+  datum: ['warn', 'Das Datum passt nicht. Es darf nicht vor der letzten Ausgabe liegen und höchstens sieben Tage in der Zukunft.'],
   versendet: ['ok', 'Die Mails sind versendet.'],
   versand_fehler: ['warn', 'Beim Versand gab es Fehler. Details stehen in der Liste.'],
   kein_versand: ['warn', 'Der Versand ist noch nicht angeschlossen. Die Mails bleiben im Postausgang.'],

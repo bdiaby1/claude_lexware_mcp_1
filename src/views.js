@@ -202,8 +202,8 @@ export function editionPage(ctx, { edition, items, customer, editions, latest })
     </div>
     <div class="chips">
       <span class="chip strong">${plural(items.length, 'Projekt', 'Projekte')}</span>
-      <span class="chip">${news} neu im Archiv</span>
-      <span class="chip">${items.length - news} mit neuem Stand</span>
+      ${news ? html`<span class="chip">${news} neu im Archiv</span>` : ''}
+      ${items.length - news ? html`<span class="chip">${items.length - news} mit neuem Stand</span>` : ''}
       ${hits ? html`<span class="chip watch">${icon('star', 13)}${hits} auf Ihrer Wunschliste</span>` : ''}
       ${Object.entries(byType).map(([t, n]) => html`<span class="chip soft">${PROJECT_TYPES[t] || t} ${n}</span>`)}
     </div>
