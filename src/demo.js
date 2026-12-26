@@ -59,10 +59,14 @@ export function seedDemo(db, { baseUrl, passwordHash = null }) {
     );
 
     // --- Projekte und Meldungen ---------------------------------------------------
+    // Deutsche Bauanträge sind nicht öffentlich. Die Beispiele nutzen darum nur Spuren, die es wirklich gibt:
+    // Meldungen der Firmen, Presse, Bebauungspläne, Umweltprüfungen, Stellen und Ausschreibungen.
     const Q = {
       amt: 'Amtsblatt der Gemeinde (Muster)',
-      bau: 'Bauportal des Landkreises (Muster)',
+      kanton: 'Kantonales Amtsblatt (Muster)',
       presse: 'Pressemitteilung der Firma (Muster)',
+      gu: 'Pressemitteilung des Generalunternehmers (Muster)',
+      lokal: 'Lokalzeitung (Muster)',
       stelle: 'Stellenportal der Firma (Muster)',
       uvp: 'Portal für Umweltprüfungen (Muster)',
       foerder: 'Förderdatenbank des Landes (Muster)',
@@ -149,6 +153,7 @@ export function seedDemo(db, { baseUrl, passwordHash = null }) {
 
     const ids = {};
     let ref = 400;
+    const AMTLICH = new Set([Q.amt, Q.kanton, Q.uvp, Q.foerder, Q.vergabe]);
 
     /** Nimmt eine Meldung auf und gibt sie frei, so wie es die Redaktion in der App tut. */
     function release(key, kind, date, text, source) {
@@ -163,7 +168,8 @@ export function seedDemo(db, { baseUrl, passwordHash = null }) {
         text,
         source_name: source,
         source_url: '',
-        source_ref: `M-2026-0${ref}`,
+        // Ein Aktenzeichen haben nur amtliche Quellen.
+        source_ref: AMTLICH.has(source) ? `M-2026-0${ref}` : '',
       };
       const { id } = addDraft(db, d, 'leser');
       ids[key] = releaseEvent(db, id, d, adminId);
@@ -177,54 +183,54 @@ export function seedDemo(db, { baseUrl, passwordHash = null }) {
     }
 
     // Ausgabe KW 50
-    release('kassel', 'grundstueck', '2026-11-26', 'Die Firma hat ein Grundstück im Gewerbegebiet gekauft.', Q.amt);
+    release('kassel', 'grundstueck', '2026-11-26', 'Die Firma hat ein Grundstück im Gewerbegebiet gekauft.', Q.lokal);
     release('heilbronn', 'investition', '2026-11-30', 'Der Vorstand hat die Erweiterung des Stammwerks beschlossen.', Q.presse);
     release('dortmund', 'bebauungsplan', '2026-12-01', 'Der Bebauungsplan für das Gelände liegt öffentlich aus.', Q.amt);
     release('basel', 'investition', '2026-11-27', 'Die Firma kündigt den Bau eines Hochregallagers an.', Q.presse);
-    release('ingolstadt', 'grundstueck', '2026-11-24', 'Die Firma hat ein Grundstück für den Neubau gekauft.', Q.amt);
+    release('ingolstadt', 'grundstueck', '2026-11-24', 'Die Firma hat ein Grundstück für den Neubau gekauft.', Q.lokal);
     const ed1 = edition('2026-12-07');
 
     // Ausgabe KW 51
-    release('kassel', 'bauantrag', '2026-12-09', 'Der Bauantrag für das Logistikzentrum ist gestellt.', Q.bau);
-    release('dortmund', 'bauantrag', '2026-12-10', 'Der Bauantrag für das Distributionszentrum ist gestellt.', Q.bau);
+    release('kassel', 'investition', '2026-12-09', 'Die Firma kündigt den Neubau eines Logistikzentrums an.', Q.presse);
+    release('dortmund', 'investition', '2026-12-10', 'Die Firma kündigt den Bau des Distributionszentrums an.', Q.presse);
     release('ingolstadt', 'planer', '2026-12-08', 'Ein Generalplaner ist mit dem Neubau beauftragt.', Q.presse);
     release('leipzig', 'foerderung', '2026-12-07', 'Das Land hat einen Förderbescheid für das neue Werk erteilt.', Q.foerder);
-    release('aarau', 'baugenehmigung', '2026-12-09', 'Die Baugenehmigung für die Erweiterung ist erteilt.', Q.amt);
-    release('linz', 'bauantrag', '2026-12-04', 'Der Bauantrag für das Zentrallager ist gestellt.', Q.bau);
+    release('aarau', 'baugenehmigung', '2026-12-09', 'Die Baugenehmigung für die Erweiterung ist erteilt.', Q.kanton);
+    release('linz', 'planer', '2026-12-04', 'Ein Generalplaner ist mit dem Zentrallager beauftragt.', Q.presse);
     release('erfurt', 'investition', '2026-12-08', 'Die Firma kündigt eine Erweiterung der Fertigung an.', Q.presse);
     const ed2 = edition('2026-12-14');
 
     // Ausgabe KW 52
-    release('kassel', 'baugenehmigung', '2026-12-16', 'Die Baugenehmigung für das Logistikzentrum ist erteilt.', Q.amt);
+    release('kassel', 'planer', '2026-12-16', 'Ein Generalunternehmer ist mit dem Logistikzentrum beauftragt.', Q.gu);
     release('heilbronn', 'stelle', '2026-12-17', 'Die Firma sucht eine Projektleitung für die Werkserweiterung.', Q.stelle);
     release('basel', 'umweltpruefung', '2026-12-15', 'Die Unterlagen zur Umweltprüfung liegen öffentlich aus.', Q.uvp);
-    release('leipzig', 'bauantrag', '2026-12-18', 'Der Bauantrag für das Werk ist gestellt.', Q.bau);
+    release('leipzig', 'umweltpruefung', '2026-12-18', 'Der Antrag auf Genehmigung der Anlage liegt öffentlich aus.', Q.uvp);
     release('linz', 'ausschreibung', '2026-12-16', 'Die Lagertechnik ist öffentlich ausgeschrieben.', Q.vergabe);
-    release('hannover', 'baugenehmigung', '2026-12-14', 'Die Baugenehmigung für das Logistikzentrum ist erteilt.', Q.amt);
+    release('hannover', 'bebauungsplan', '2026-12-14', 'Der Gemeinderat hat den Bebauungsplan für das Logistikzentrum beschlossen.', Q.amt);
     release('augsburg', 'stelle', '2026-12-15', 'Die Firma sucht eine Leitung Intralogistik für das neue Werk.', Q.stelle);
     release('hamburg', 'baubeginn', '2026-12-11', 'Der Bau des Umschlaglagers hat begonnen.', Q.presse);
     release('graz', 'investition', '2026-12-17', 'Die Firma kündigt den Bau einer Produktionshalle an.', Q.presse);
-    release('koblenz', 'grundstueck', '2026-12-12', 'Die Firma hat ein Grundstück für das neue Lager gekauft.', Q.amt);
+    release('koblenz', 'grundstueck', '2026-12-12', 'Die Firma hat ein Grundstück für das neue Lager gekauft.', Q.lokal);
     edition('2026-12-21');
 
     // Die ersten beiden Ausgaben gelten in der Demo als versendet.
     for (const ed of [ed1, ed2]) db.run('UPDATE outbox SET sent_at = ? WHERE edition_id = ?', `${ed.date}T06:00:00.000Z`, ed.id);
 
     // Freigegeben, wartet auf die nächste Ausgabe
-    release('dortmund', 'baugenehmigung', '2026-12-22', 'Die Baugenehmigung für das Distributionszentrum ist erteilt.', Q.amt);
-    release('stuttgart', 'bauantrag', '2026-12-21', 'Der Bauantrag für das Ersatzteilzentrum ist gestellt.', Q.bau);
+    release('dortmund', 'planer', '2026-12-22', 'Ein Generalunternehmer ist mit dem Distributionszentrum beauftragt.', Q.gu);
+    release('stuttgart', 'planer', '2026-12-21', 'Ein Generalplaner ist mit dem Ersatzteilzentrum beauftragt.', Q.presse);
 
     // Im Eingang: wartet auf die Prüfung
     addDraft(db, {
-      ...P.kassel, country: 'DE', kind: 'planer', event_date: '2026-12-22',
-      text: 'Ein Generalunternehmer ist mit dem Neubau beauftragt.', source_name: Q.presse, source_ref: 'M-2026-0611',
+      ...P.kassel, country: 'DE', kind: 'baubeginn', event_date: '2026-12-22',
+      text: 'Der erste Spatenstich für das Logistikzentrum ist gesetzt.', source_name: Q.presse,
     }, 'leser');
     addDraft(db, {
       company: 'Demo Getränke GmbH', title: 'Neues Hochregallager, 11.000 m²', type: 'lager', sector: 'Getränke',
       country: 'DE', region: 'DE-HE', place: 'Raum Fulda', area_m2: 11000, invest_eur: 19000000,
       summary: 'Am Abfüllstandort entsteht ein Hochregallager für Leergut und Vollgut.',
-      kind: 'bauantrag', event_date: '2026-12-21', text: 'Der Bauantrag für das Hochregallager ist gestellt.',
-      source_name: Q.bau, source_ref: 'M-2026-0618',
+      kind: 'bebauungsplan', event_date: '2026-12-21', text: 'Der Bebauungsplan für das Gelände liegt öffentlich aus.',
+      source_name: Q.amt, source_ref: 'M-2026-0618',
     }, 'leser');
     addDraft(db, {
       company: 'Beispiel Kunststoff AG', title: 'Werkserweiterung, 7.500 m²', type: 'erweiterung', sector: 'Kunststoff',
