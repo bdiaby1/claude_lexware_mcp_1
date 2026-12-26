@@ -4,7 +4,7 @@ import {
   CHECKLIST, COUNTRIES, EVENT_KINDS, NEXT_STEP_DEFAULT, PHASES, PROJECT_TYPES, REGIONS, SEGMENTS, describeAreas,
   describeSize, editionLabel, fmtDate, fmtDateTime, fmtInput, fmtInt, fmtSize, regionName,
 } from './core.js';
-import { areaPicker, csrfField, errorBox, html, icon, layout, phasePill, raw } from './ui.js';
+import { areaPicker, csrfField, errorBox, html, icon, layout, pageHead, phaseMark, phasePill, raw } from './ui.js';
 import { passwordCard, placeOf } from './views.js';
 
 const plural = (n, one, many) => `${fmtInt(n)} ${n === 1 ? one : many}`;
@@ -30,15 +30,11 @@ function kindSelect(current) {
     </select>`;
 }
 
-const head = (eyebrow, title, lead, action = '') => html`
-  <div class="pagehead">
-    <div><span class="eyebrow blue">${eyebrow}</span><h1>${title}</h1>${lead ? html`<p class="lead">${lead}</p>` : ''}</div>
-    ${action}
-  </div>`;
+const head = (title, lead, side = '') => pageHead({ title, sub: lead, side });
 
 const statusTag = (status) => ({
   entwurf: html`<span class="tag upd">Entwurf</span>`,
-  freigegeben: html`<span class="tag new">Freigegeben</span>`,
+  freigegeben: html`<span class="tag ok">Freigegeben</span>`,
   verworfen: html`<span class="tag off">Verworfen</span>`,
 }[status] || '');
 
@@ -52,19 +48,19 @@ export function dashboardPage(ctx, { stats, editions, customers, mailReady }) {
       ? ['Freigegebene Meldungen warten auf die nächste Ausgabe.', '/redaktion/ausgaben', 'Ausgabe abschließen', 'news']
       : ['Der Eingang ist leer. Nehmen Sie eine neue Meldung auf.', '/redaktion/meldung/neu', 'Meldung aufnehmen', 'plus'];
   const body = html`
-    ${head('REDAKTION', 'Übersicht', 'Vom Eingang über die Prüfung zur Ausgabe. Nichts erscheint ohne Ihre Freigabe.')}
-    <div class="flow4">
-      <a class="tile" href="/redaktion/eingang">${icon('inbox', 22)}<b>${stats.drafts}</b><span>im Eingang</span><small>warten auf Prüfung</small></a>
-      <span class="flow-arrow">${icon('arrow', 20)}</span>
-      <a class="tile" href="/redaktion/ausgaben">${icon('shield', 22)}<b>${stats.waiting}</b><span>freigegeben</span><small>für die nächste Ausgabe</small></a>
-      <span class="flow-arrow">${icon('arrow', 20)}</span>
-      <a class="tile" href="/redaktion/projekte">${icon('archive', 22)}<b>${stats.projects}</b><span>${stats.projects === 1 ? 'Projekt' : 'Projekte'}</span><small>im veröffentlichten Archiv</small></a>
-      <span class="flow-arrow">${icon('arrow', 20)}</span>
-      <a class="tile" href="/redaktion/kunden">${icon('users', 22)}<b>${stats.customers}</b><span>${stats.customers === 1 ? 'Kunde' : 'Kunden'}</span><small>aktiv</small></a>
-    </div>
+    ${head('Übersicht', 'Vom Eingang über die Prüfung zur Ausgabe. Nichts erscheint ohne Ihre Freigabe.')}
     <div class="card pad nextcard">
-      <div>${icon(next[3], 22)}<div><b>Nächster Schritt</b><p>${next[0]}</p></div></div>
+      <div><span class="chip-ic amber">${icon(next[3], 15)}</span><div><b>Nächster Schritt</b><p>${next[0]}</p></div></div>
       <a class="btn primary" href="${next[1]}">${next[2]}</a>
+    </div>
+    <div class="flow4">
+      <a class="tile" href="/redaktion/eingang"><span class="chip-ic${stats.drafts ? ' amber' : ''}">${icon('inbox', 15)}</span><b>${stats.drafts}</b><span>im Eingang</span><small>warten auf Prüfung</small></a>
+      <span class="flow-arrow">${icon('chevron', 18)}</span>
+      <a class="tile" href="/redaktion/ausgaben"><span class="chip-ic${stats.waiting ? ' green' : ''}">${icon('shield', 15)}</span><b>${stats.waiting}</b><span>freigegeben</span><small>für die nächste Ausgabe</small></a>
+      <span class="flow-arrow">${icon('chevron', 18)}</span>
+      <a class="tile" href="/redaktion/projekte"><span class="chip-ic">${icon('archive', 15)}</span><b>${stats.projects}</b><span>${stats.projects === 1 ? 'Projekt' : 'Projekte'}</span><small>im veröffentlichten Archiv</small></a>
+      <span class="flow-arrow">${icon('chevron', 18)}</span>
+      <a class="tile" href="/redaktion/kunden"><span class="chip-ic">${icon('users', 15)}</span><b>${stats.customers}</b><span>${stats.customers === 1 ? 'Kunde' : 'Kunden'}</span><small>aktiv</small></a>
     </div>
     ${mailReady ? '' : html`
     <div class="flash warn">${icon('alert', 18)}<span>Der Mail-Versand ist noch nicht angeschlossen. Ausgaben erscheinen in der App und im Konnektor. Die Mails bleiben im Postausgang.</span></div>`}
@@ -73,14 +69,14 @@ export function dashboardPage(ctx, { stats, editions, customers, mailReady }) {
         <h3>Letzte Ausgaben</h3>
         ${editions.length ? html`
         <ul class="plainlist">
-          ${editions.map((e) => html`<li><a href="/redaktion/ausgaben/${e.id}"><span><b>${editionLabel(e)}</b><small>${plural(e.events, 'Meldung', 'Meldungen')} · ${plural(e.mails, 'Mail', 'Mails')}, davon ${e.sent} versendet</small></span>${icon('arrow', 15)}</a></li>`)}
+          ${editions.map((e) => html`<li><a href="/redaktion/ausgaben/${e.id}"><span><b>${editionLabel(e)}</b><small>${plural(e.events, 'Meldung', 'Meldungen')} · ${plural(e.mails, 'Mail', 'Mails')}, davon ${e.sent} versendet</small></span>${icon('chevron', 15)}</a></li>`)}
         </ul>` : html`<p class="muted">Noch keine Ausgabe.</p>`}
       </div>
       <div class="card pad">
         <h3>Nutzung durch Kunden</h3>
         ${customers.length ? html`
         <ul class="plainlist">
-          ${customers.map((c) => html`<li><a href="/redaktion/kunden/${c.id}"><span><b>${c.name}</b><small>${c.setup_done ? 'eingerichtet' : 'noch nicht eingerichtet'} · Konnektor: ${c.mcp_last_used ? `${fmtInt(c.mcp_calls)} Abfragen, zuletzt ${fmtDateTime(c.mcp_last_used)}` : 'nicht genutzt'}</small></span>${icon('arrow', 15)}</a></li>`)}
+          ${customers.map((c) => html`<li><a href="/redaktion/kunden/${c.id}"><span><b>${c.name}</b><small>${c.setup_done ? 'eingerichtet' : 'noch nicht eingerichtet'} · Konnektor: ${c.mcp_last_used ? `${fmtInt(c.mcp_calls)} Abfragen, zuletzt ${fmtDateTime(c.mcp_last_used)}` : 'nicht genutzt'}</small></span>${icon('chevron', 15)}</a></li>`)}
         </ul>` : html`<p class="muted">Noch kein Kunde.</p>`}
       </div>
     </div>`;
@@ -92,8 +88,7 @@ export function dashboardPage(ctx, { stats, editions, customers, mailReady }) {
 
 export function inboxPage(ctx, { drafts, waiting }) {
   const body = html`
-    ${head('EINGANG', 'Meldungen prüfen', 'Hier landen Entwürfe vom Leser und von Hand. Sie prüfen jede Meldung an der Quelle und geben sie frei.',
-    html`<a class="btn primary" href="/redaktion/meldung/neu">${icon('plus', 16)}Meldung aufnehmen</a>`)}
+    ${head('Meldungen prüfen', 'Hier landen Entwürfe vom Leser und von Hand. Sie prüfen jede Meldung an der Quelle und geben sie frei.')}
     <div class="listhead"><b>${plural(drafts.length, 'Entwurf', 'Entwürfe')}</b></div>
     ${drafts.length ? html`
     <div class="card table t-inbox">
@@ -105,7 +100,15 @@ export function inboxPage(ctx, { drafts, waiting }) {
           <span data-l="Quelle">${d.source_name || 'fehlt'}</span>
           <span data-l="Herkunft"><span class="tag ${d.origin === 'leser' ? 'new' : 'upd'}">${d.origin === 'leser' ? 'Leser' : 'von Hand'}</span></span>
         </a>`)}
-    </div>` : html`<div class="card empty">${icon('check', 28)}<h2>Der Eingang ist leer.</h2><p class="muted">Alle Meldungen sind geprüft.</p></div>`}
+    </div>` : html`
+    <div class="card empty">
+      ${icon('check', 28)}
+      <h2>Der Eingang ist leer.</h2>
+      <p class="muted">Alle Meldungen sind geprüft. ${waiting.length ? 'Als Nächstes schließen Sie die Ausgabe ab.' : 'Nehmen Sie eine neue Meldung auf.'}</p>
+      <p class="empty-act">${waiting.length
+    ? html`<a class="btn primary" href="/redaktion/ausgaben">Zur Ausgabe</a><a class="btn" href="/redaktion/meldung/neu">Meldung aufnehmen</a>`
+    : html`<a class="btn primary" href="/redaktion/meldung/neu">Meldung aufnehmen</a>`}</p>
+    </div>`}
     <div class="listhead"><b>${plural(waiting.length, 'freigegebene Meldung', 'freigegebene Meldungen')} für die nächste Ausgabe</b>
       ${waiting.length ? html`<a href="/redaktion/ausgaben">Zur Ausgabe</a>` : ''}</div>
     ${waiting.length ? html`
@@ -118,7 +121,12 @@ export function inboxPage(ctx, { drafts, waiting }) {
           <span>${statusTag('freigegeben')}</span>
         </a>`)}
     </div>` : ''}`;
-  return layout(ctx, { title: 'Eingang', active: '/redaktion/eingang', body });
+  return layout(ctx, {
+    title: 'Eingang',
+    active: '/redaktion/eingang',
+    body,
+    actions: html`<a class="btn primary" href="/redaktion/meldung/neu" title="Meldung aufnehmen">${icon('plus', 16)}<span>Meldung aufnehmen</span></a>`,
+  });
 }
 
 export function reviewPage(ctx, { ev, f, similar, attached, error = '' }) {
@@ -126,8 +134,7 @@ export function reviewPage(ctx, { ev, f, similar, attached, error = '' }) {
   const locked = Boolean(ev?.edition_id);
   const chosen = String(f.project ?? 'neu');
   const body = html`
-    <a class="crumb" href="/redaktion/eingang">${icon('back', 15)}Eingang</a>
-    ${head('PRÜFUNG', isNew ? 'Meldung aufnehmen' : 'Meldung prüfen',
+    ${head(isNew ? 'Meldung aufnehmen' : 'Meldung prüfen',
     locked ? 'Diese Meldung ist veröffentlicht und lässt sich nicht mehr ändern.' : 'Öffnen Sie die Quelle. Gleichen Sie jede Angabe ab. Dann geben Sie frei.',
     ev ? statusTag(ev.status) : '')}
     ${errorBox(error)}
@@ -209,7 +216,9 @@ export function reviewPage(ctx, { ev, f, similar, attached, error = '' }) {
     <script type="application/json" data-next-steps>${raw(JSON.stringify({
     kinds: Object.fromEntries(Object.entries(EVENT_KINDS).map(([k, v]) => [k, v.phase])), steps: NEXT_STEP_DEFAULT,
   }).replace(/</g, '\\u003c'))}</script>`;
-  return layout(ctx, { title: 'Prüfung', active: '/redaktion/eingang', body });
+  return layout(ctx, {
+    title: 'Prüfung', active: '/redaktion/eingang', body, crumbs: [['Eingang', '/redaktion/eingang'], isNew ? 'Neue Meldung' : `Meldung ${ev.id}`],
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -217,33 +226,40 @@ export function reviewPage(ctx, { ev, f, similar, attached, error = '' }) {
 
 export function adminProjectsPage(ctx, { projects, q }) {
   const body = html`
-    ${head('ARCHIV', 'Alle Projekte', 'Das ist Ihr Bestand. Veröffentlicht ist, was in einer Ausgabe stand.')}
-    <form method="get" action="/redaktion/projekte" class="card filters">
-      <label class="field grow"><span>Suche</span>
-        <div class="searchbox">${icon('search', 17)}<input type="search" name="q" value="${q}" placeholder="Firma, Titel oder Ort"></div></label>
-      <button class="btn primary">Suchen</button>
-    </form>
-    <div class="listhead"><b>${plural(projects.length, 'Projekt', 'Projekte')}</b></div>
-    ${projects.length ? html`
+    ${head(html`Alle Projekte <span class="count">${fmtInt(projects.length)}</span>`, 'Das ist Ihr Bestand. Veröffentlicht ist, was in einer Ausgabe stand.')}
     <div class="card table">
-      <div class="tr th"><span>Projekt</span><span>Ort</span><span>Größe</span><span>Stand</span><span>Phase</span></div>
+      <form method="get" action="/redaktion/projekte" class="filters">
+        <label class="field grow"><span>Suche</span>
+          <div class="searchbox">${icon('search', 16)}<input type="search" name="q" value="${q}" placeholder="Firma, Titel oder Ort"></div></label>
+        <button class="btn primary">Suchen</button>
+        ${q ? html`<a class="btn" href="/redaktion/projekte">Zurücksetzen</a>` : ''}
+      </form>
+      ${projects.length ? html`
+      <div class="tr th"><span>Projekt</span><span class="c-ort">Ort</span><span>Größe</span><span>Stand</span><span>Phase</span></div>
       ${projects.map((p) => html`
         <a class="tr" href="/redaktion/projekte/${p.id}">
-          <span class="c-main"><b>Nr. ${p.id} · ${p.title}</b><small>${p.company} · ${PROJECT_TYPES[p.type] || p.type}</small></span>
-          <span data-l="Ort">${placeOf(p)}</span>
+          <span class="c-main"><b>Nr. ${p.id} · ${p.title}</b><small>${p.company} · ${PROJECT_TYPES[p.type] || p.type}<span class="c-place"> · ${placeOf(p)}</span></small></span>
+          <span class="c-ort" data-l="Ort">${placeOf(p)}</span>
           <span data-l="Größe">${fmtSize(p) || 'nicht bekannt'}</span>
-          <span data-l="Stand">${p.first_edition_id ? html`<span class="tag new">veröffentlicht</span>` : html`<span class="tag upd">wartet auf Ausgabe</span>`}</span>
-          <span>${phasePill(p.phase)}</span>
-        </a>`)}
-    </div>` : html`<div class="card empty">${icon('archive', 28)}<h2>Noch kein Projekt.</h2></div>`}`;
-  return layout(ctx, { title: 'Archiv', active: '/redaktion/projekte', body, wide: true });
+          <span data-l="Stand">${p.first_edition_id ? html`<span class="tag ok">veröffentlicht</span>` : html`<span class="tag upd">wartet auf Ausgabe</span>`}</span>
+          <span>${phaseMark(p.phase)}</span>
+        </a>`)}` : html`
+      <div class="empty">
+        ${icon('archive', 28)}
+        <h2>${q ? 'Kein Projekt passt zu dieser Suche.' : 'Noch kein Projekt.'}</h2>
+        <p class="muted">${q ? 'Prüfen Sie die Schreibweise oder suchen Sie nach dem Ort.' : 'Ein Projekt entsteht, sobald Sie die erste Meldung freigeben.'}</p>
+        <p class="empty-act">${q
+    ? html`<a class="btn primary" href="/redaktion/projekte">Suche zurücksetzen</a>`
+    : html`<a class="btn primary" href="/redaktion/meldung/neu">Meldung aufnehmen</a>`}</p>
+      </div>`}
+    </div>`;
+  return layout(ctx, { title: 'Archiv', active: '/redaktion/projekte', body });
 }
 
 export function adminProjectPage(ctx, { project: p, events, f, error = '' }) {
   const v = f || p;
   const body = html`
-    <a class="crumb" href="/redaktion/projekte">${icon('back', 15)}Archiv</a>
-    ${head(`PROJEKT NR. ${p.id}`, p.title, `${p.company} · ${regionName(p.region)}`, phasePill(p.phase))}
+    ${pageHead({ over: `Projekt Nr. ${p.id}`, title: p.title, sub: `${p.company} · ${regionName(p.region)}`, side: phasePill(p.phase) })}
     ${errorBox(error)}
     <div class="cols even">
       <form method="post" action="/redaktion/projekte/${p.id}" class="card pad">
@@ -282,7 +298,7 @@ export function adminProjectPage(ctx, { project: p, events, f, error = '' }) {
         </ol>
       </div>
     </div>`;
-  return layout(ctx, { title: p.title, active: '/redaktion/projekte', body });
+  return layout(ctx, { title: p.title, active: '/redaktion/projekte', body, crumbs: [['Archiv', '/redaktion/projekte'], `Nr. ${p.id} · ${p.title}`] });
 }
 
 // ---------------------------------------------------------------------------
@@ -290,9 +306,9 @@ export function adminProjectPage(ctx, { project: p, events, f, error = '' }) {
 
 export function editionsPage(ctx, { editions, waiting, today }) {
   const body = html`
-    ${head('AUSGABEN', 'Ausgaben', 'Eine Ausgabe macht freigegebene Meldungen für Kunden sichtbar und legt die Mails in den Postausgang.')}
-    <div class="card pad nextcard tall">
-      <div>${icon('news', 22)}<div>
+    ${head('Ausgaben', 'Eine Ausgabe macht freigegebene Meldungen für Kunden sichtbar und legt die Mails in den Postausgang.')}
+    <div class="card pad nextcard">
+      <div><span class="chip-ic amber">${icon('news', 15)}</span><div>
         <b>Nächste Ausgabe</b>
         <p>${waiting.length ? html`${plural(waiting.length, 'freigegebene Meldung wartet', 'freigegebene Meldungen warten')}.` : 'Noch keine freigegebene Meldung.'}</p>
         ${waiting.length ? html`<ul class="minilist">${waiting.slice(0, 6).map((w) => html`<li>${w.p_company}: ${EVENT_KINDS[w.kind]?.label || w.kind}</li>`)}${waiting.length > 6 ? html`<li>und ${waiting.length - 6} weitere</li>` : ''}</ul>` : ''}
@@ -312,15 +328,20 @@ export function editionsPage(ctx, { editions, waiting, today }) {
           <span class="c-main"><b>${editionLabel(e)}</b><small>abgeschlossen ${fmtDateTime(e.closed_at)}</small></span>
           <span data-l="Meldungen">${e.events}</span><span data-l="Mails">${e.mails}</span><span data-l="Versendet">${e.sent}</span>
         </a>`)}
-    </div>` : html`<div class="card empty">${icon('news', 28)}<h2>Noch keine Ausgabe.</h2></div>`}`;
+    </div>` : html`
+    <div class="card empty">
+      ${icon('news', 28)}
+      <h2>Noch keine Ausgabe.</h2>
+      <p class="muted">Geben Sie im Eingang Meldungen frei. Dann schließen Sie hier die erste Ausgabe ab.</p>
+      <p class="empty-act"><a class="btn primary" href="/redaktion/eingang">Zum Eingang</a></p>
+    </div>`}`;
   return layout(ctx, { title: 'Ausgaben', active: '/redaktion/ausgaben', body });
 }
 
 export function adminEditionPage(ctx, { edition, events, outbox, mailReady }) {
   const open = outbox.filter((o) => !o.sent_at).length;
   const body = html`
-    <a class="crumb" href="/redaktion/ausgaben">${icon('back', 15)}Ausgaben</a>
-    ${head('AUSGABE', editionLabel(edition), `${plural(events.length, 'Meldung', 'Meldungen')} · abgeschlossen ${fmtDateTime(edition.closed_at)}`)}
+    ${head(`Ausgabe ${editionLabel(edition)}`, `${plural(events.length, 'Meldung', 'Meldungen')} · abgeschlossen ${fmtDateTime(edition.closed_at)}`)}
     <div class="card pad">
       <div class="cardhead">
         <h3>${icon('mail', 17)}Postausgang <span class="count">${outbox.length}</span></h3>
@@ -337,27 +358,36 @@ export function adminEditionPage(ctx, { edition, events, outbox, mailReady }) {
           <a class="tr" href="/redaktion/post/${o.id}">
             <span class="c-main"><b>${o.customer_name}</b><small>${o.recipients}</small></span>
             <span data-l="Projekte">${o.items}</span>
-            <span data-l="Status">${o.sent_at ? html`<span class="tag new">versendet ${fmtDateTime(o.sent_at)}</span>` : o.error ? html`<span class="tag off" title="${o.error}">Fehler</span>` : html`<span class="tag upd">wartet</span>`}</span>
-            <span class="more">Vorschau${icon('arrow', 15)}</span>
+            <span data-l="Status">${o.sent_at ? html`<span class="tag ok">versendet ${fmtDateTime(o.sent_at)}</span>` : o.error ? html`<span class="tag off" title="${o.error}">Fehler</span>` : html`<span class="tag upd">wartet</span>`}</span>
+            <span class="more">Vorschau${icon('chevron', 15)}</span>
           </a>`)}
       </div>` : html`<p class="muted">Keine Mail. Es gibt noch keinen eingerichteten Kunden mit Montags-Mail.</p>`}
     </div>
     <div class="card pad">
       <h3>Meldungen dieser Ausgabe</h3>
       <ul class="plainlist">
-        ${events.map((ev) => html`<li><a href="/redaktion/projekte/${ev.project_id}"><span><b>${ev.p_title}</b><small>${ev.p_company} · ${regionName(ev.p_region)} · ${EVENT_KINDS[ev.kind]?.label || ev.kind}, ${fmtDate(ev.event_date)}</small></span>${icon('arrow', 15)}</a></li>`)}
+        ${events.map((ev) => html`<li><a href="/redaktion/projekte/${ev.project_id}"><span><b>${ev.p_title}</b><small>${ev.p_company} · ${regionName(ev.p_region)} · ${EVENT_KINDS[ev.kind]?.label || ev.kind}, ${fmtDate(ev.event_date)}</small></span>${icon('chevron', 15)}</a></li>`)}
       </ul>
     </div>`;
-  return layout(ctx, { title: editionLabel(edition), active: '/redaktion/ausgaben', body });
+  return layout(ctx, { title: editionLabel(edition), active: '/redaktion/ausgaben', body, crumbs: [['Ausgaben', '/redaktion/ausgaben'], `KW ${edition.week}`] });
 }
 
 export function mailPreviewPage(ctx, { row, edition }) {
   const body = html`
-    <a class="crumb" href="/redaktion/ausgaben/${row.edition_id}">${icon('back', 15)}${editionLabel(edition)}</a>
-    ${head('VORSCHAU', row.subject, `An ${row.recipients} · ${row.customer_name}`,
-    row.sent_at ? html`<span class="tag new">versendet ${fmtDateTime(row.sent_at)}</span>` : html`<span class="tag upd">noch nicht versendet</span>`)}
+    ${pageHead({
+    over: 'Vorschau der Montags-Mail',
+    title: row.subject,
+    sub: `An ${row.recipients} · ${row.customer_name}`,
+    side: row.sent_at ? html`<span class="tag ok">versendet ${fmtDateTime(row.sent_at)}</span>` : html`<span class="tag upd">noch nicht versendet</span>`,
+  })}
     <div class="mailframe"><iframe src="/redaktion/post/${row.id}/html" title="Vorschau der Mail" sandbox></iframe></div>`;
-  return layout(ctx, { title: 'Vorschau', active: '/redaktion/ausgaben', body });
+  return layout(ctx, {
+    title: 'Vorschau',
+    active: '/redaktion/ausgaben',
+    body,
+    width: 'mid',
+    crumbs: [['Ausgaben', '/redaktion/ausgaben'], [`KW ${edition.week}`, `/redaktion/ausgaben/${row.edition_id}`], 'Vorschau'],
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -365,7 +395,7 @@ export function mailPreviewPage(ctx, { row, edition }) {
 
 export function customersPage(ctx, { customers, f = {}, error = '' }) {
   const body = html`
-    ${head('KUNDEN', 'Kunden', 'Sie legen den Kunden an und geben ihm den Einladungslink. Sein Radar richtet er selbst ein.')}
+    ${head(html`Kunden <span class="count">${fmtInt(customers.length)}</span>`, 'Sie legen den Kunden an und geben ihm den Einladungslink. Sein Radar richtet er selbst ein.')}
     ${customers.length ? html`
     <div class="card table t-cust">
       <div class="tr th"><span>Kunde</span><span>Lizenzgebiet</span><span>Filter</span><span>Status</span></div>
@@ -374,7 +404,7 @@ export function customersPage(ctx, { customers, f = {}, error = '' }) {
           <span class="c-main"><b>${c.name}</b><small>${SEGMENTS[c.segment] || c.segment} · ${plural(c.users, 'Nutzer', 'Nutzer')}</small></span>
           <span data-l="Lizenzgebiet">${describeAreas(c.licence)}</span>
           <span data-l="Filter">${c.setup_done ? describeSize(c) : 'noch nicht eingerichtet'}</span>
-          <span>${c.active ? html`<span class="tag new">aktiv</span>` : html`<span class="tag off">abgeschaltet</span>`}</span>
+          <span>${c.active ? html`<span class="tag ok">aktiv</span>` : html`<span class="tag off">abgeschaltet</span>`}</span>
         </a>`)}
     </div>` : ''}
     <form method="post" action="/redaktion/kunden" class="card pad">
@@ -399,9 +429,8 @@ export function customersPage(ctx, { customers, f = {}, error = '' }) {
 
 export function customerPage(ctx, { customer: c, users, inviteUrl = '', inviteFor = '', error = '' }) {
   const body = html`
-    <a class="crumb" href="/redaktion/kunden">${icon('back', 15)}Kunden</a>
-    ${head('KUNDE', c.name, `${SEGMENTS[c.segment] || c.segment} · angelegt ${fmtDateTime(c.created_at)}`,
-    c.active ? html`<span class="tag new">aktiv</span>` : html`<span class="tag off">abgeschaltet</span>`)}
+    ${head(c.name, `${SEGMENTS[c.segment] || c.segment} · angelegt ${fmtDateTime(c.created_at)}`,
+    c.active ? html`<span class="tag ok">aktiv</span>` : html`<span class="tag off">abgeschaltet</span>`)}
     ${errorBox(error)}
     ${inviteUrl ? html`
     <div class="card pad keybox">
@@ -456,7 +485,7 @@ export function customerPage(ctx, { customer: c, users, inviteUrl = '', inviteFo
         </form>
       </div>
     </div>`;
-  return layout(ctx, { title: c.name, active: '/redaktion/kunden', body });
+  return layout(ctx, { title: c.name, active: '/redaktion/kunden', body, crumbs: [['Kunden', '/redaktion/kunden'], c.name] });
 }
 
 // ---------------------------------------------------------------------------
@@ -475,7 +504,7 @@ export function readerPage(ctx, { hint, created, newKey = '', baseUrl }) {
     }],
   };
   const body = html`
-    ${head('LESER', 'Der Leser', 'Der Leser ist ein Programm. Es liest jede Woche feste Quellen und legt Entwürfe in Ihren Eingang. Veröffentlichen kann es nichts.')}
+    ${head('Der Leser', 'Der Leser ist ein Programm. Es liest jede Woche feste Quellen und legt Entwürfe in Ihren Eingang. Veröffentlichen kann es nichts.')}
     ${newKey ? html`
     <div class="card pad keybox">
       <h3>${icon('key', 18)}Neuer Schlüssel für den Leser</h3>
@@ -531,7 +560,7 @@ ${JSON.stringify(example, null, 2)}</pre>
 
 export function adminAccountPage(ctx, { admins, inviteUrl = '', inviteFor = '', error = '', pwError = '' }) {
   const body = html`
-    ${head('KONTO', 'Konto und Team', 'Wer zur Redaktion gehört, darf prüfen und freigeben.')}
+    ${head('Konto und Team', 'Wer zur Redaktion gehört, darf prüfen und freigeben.')}
     ${inviteUrl ? html`
     <div class="card pad keybox">
       <h3>${icon('key', 18)}Einladungslink für ${inviteFor}</h3>
@@ -555,5 +584,5 @@ export function adminAccountPage(ctx, { admins, inviteUrl = '', inviteFor = '', 
       </div>
       ${passwordCard(ctx, { action: '/redaktion/konto/passwort', error: pwError })}
     </div>`;
-  return layout(ctx, { title: 'Konto', active: '/redaktion/konto', body });
+  return layout(ctx, { title: 'Konto', active: '/redaktion/konto', body, crumbs: ['Konto und Team'] });
 }

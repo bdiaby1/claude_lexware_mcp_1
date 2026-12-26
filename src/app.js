@@ -72,6 +72,8 @@ export function createApp({ config, db }) {
     demo: db.setting('demo') === '1',
     message: typeof req.query.m === 'string' ? req.query.m : '',
     badge: req.user?.role === 'admin' ? db.get("SELECT COUNT(*) AS n FROM events WHERE status = 'entwurf'").n : 0,
+    // Name der Firma im Menü. Bei Kunden setzt der Kundenbereich req.customer, bevor eine Seite entsteht.
+    workspace: req.customer?.name || '',
   });
   const tools = { config, db, send, ctxOf };
 

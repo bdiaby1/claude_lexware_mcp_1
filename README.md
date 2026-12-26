@@ -187,6 +187,20 @@ scripts/               Konto anlegen, Beispieldaten
 test/                  Tests
 ```
 
+## Oberfläche
+
+Der Rahmen steht in `src/ui.js`, die Stile stehen in `public/css/app.css`.
+
+- Das Menü steht links. Rechts liegt die Arbeitsfläche mit Pfadleiste. Die wichtigste Aktion der Seite sitzt oben rechts.
+- Die Ausgabe ist eine Arbeitsliste. Sie ist nach dem geordnet, was der Vertrieb tun soll. Treffer von der Wunschliste stehen oben.
+- Farbe hat eine Bedeutung. Gelb heißt „jetzt handeln“. Blau ist ein Link. Grün ist erledigt. Rot ist ein Fehler.
+- Die erste Einrichtung zeigt kein Menü. Der Kunde beantwortet fünf Fragen und ist fertig.
+- Auf dem Handy fährt das Menü von links herein. Das geht auch ohne Skript.
+- Die App liefert keine Stile und kein Skript im HTML mit. Die Schutz-Header verbieten das. Neue Stile gehören in die Stil-Datei, neues Verhalten in `public/js/app.js`.
+- Strg+K oder Cmd+K springt in die Suche. Esc schließt das Menü.
+
+Nach einer Änderung an Stilen oder Skript die Versionsnummer in `package.json` erhöhen. Sie hängt an jeder Datei-Adresse. So laden Browser die neue Fassung.
+
 ## Rechte
 
 Alle Rechte vorbehalten. Der Code ist nicht zur Weitergabe freigegeben.

@@ -2,10 +2,10 @@
 
 import {
   BEST_WINDOW, COUNTRIES, EVENT_KINDS, PHASES, PROJECT_TYPES, SEGMENTS, describeAreas, describeSize, editionLabel,
-  fmtDate, fmtDateLong, fmtDateTime, fmtInput, fmtInt, fmtSize, nextStepOf, regionName,
+  fmtArea, fmtDate, fmtDateLong, fmtDateTime, fmtInput, fmtInt, fmtInvest, fmtSize, nextStepOf, regionName,
 } from './core.js';
 import { MIN_PASSWORD } from './auth.js';
-import { areaPicker, authLayout, csrfField, errorBox, html, icon, layout, phasePill, raw } from './ui.js';
+import { areaPicker, authLayout, csrfField, errorBox, html, icon, layout, pageHead, phaseMark, phasePill, raw } from './ui.js';
 
 const plural = (n, one, many) => `${fmtInt(n)} ${n === 1 ? one : many}`;
 export const placeOf = (p) => [p.place, regionName(p.region)].filter((v, i, list) => v && list.indexOf(v) === i).join(' · ');
@@ -16,6 +16,25 @@ function sourceOf(ev) {
     return html`<a href="${ev.source_url}" target="_blank" rel="noopener noreferrer">${label || 'Quelle öffnen'}${icon('external', 13)}</a>`;
   }
   return label || 'Quelle liegt der Redaktion vor';
+}
+
+/** Quelle für Listen: nur der Name. Das Aktenzeichen steht auf der Seite des Projekts. */
+function sourceShort(ev) {
+  const label = ev.source_name || (ev.source_url ? 'Quelle öffnen' : 'Quelle liegt der Redaktion vor');
+  return ev.source_url
+    ? html`<a href="${ev.source_url}" target="_blank" rel="noopener noreferrer">${label}${icon('external', 13)}</a>`
+    : label;
+}
+
+/**
+ * Nächster Schritt für Listen. Schreibt die Redaktion einen eigenen Schritt, steht er ganz da.
+ * Sonst reicht der erste Satz des Standards der Phase. Der ganze Text steht auf der Seite des Projekts.
+ */
+function stepShort(p) {
+  if (p.next_step) return p.next_step;
+  const text = nextStepOf(p);
+  const end = text.indexOf('. ');
+  return end > 0 ? text.slice(0, end + 1) : text;
 }
 
 // ---------------------------------------------------------------------------
@@ -98,20 +117,19 @@ export function setupPage(ctx, { customer, form, error = '', first = true, watch
       <div class="q-b"><h3>${title}</h3>${help ? html`<p class="muted">${help}</p>` : ''}${body}</div>
     </section>`;
   const body = html`
-    <div class="pagehead">
-      <div>
-        <span class="eyebrow blue">${first ? 'EINRICHTUNG' : 'MEIN RADAR'}</span>
-        <h1>${first ? 'Fünf Fragen, dann läuft Ihr Radar' : 'Ihr Radar anpassen'}</h1>
-        <p class="lead">${first
-    ? 'Die Signale sind Standard. Sie wählen nichts aus Menüs. Sie sagen uns nur, was für Sie zählt.'
-    : 'Diese Angaben bestimmen, was in Ihrer Ausgabe und in Ihrer Montags-Mail steht.'}</p>
-      </div>
+    ${pageHead({
+    over: first ? 'Einrichtung · dauert zwei Minuten' : '',
+    title: first ? 'Fünf Fragen, dann läuft Ihr Radar' : 'Ihr Radar anpassen',
+    sub: first
+      ? 'Die Signale sind Standard. Sie wählen nichts aus Menüs. Sie sagen uns nur, was für Sie zählt.'
+      : 'Diese Angaben bestimmen, was in Ihrer Ausgabe und in Ihrer Montags-Mail steht.',
+    side: html`
       <div class="packbox">
         <small>Ihr Paket</small>
         <b>${SEGMENTS[customer.segment] || customer.segment}</b>
         <span>Lizenzgebiet: ${describeAreas(customer.licence)}</span>
-      </div>
-    </div>
+      </div>`,
+  })}
     ${errorBox(error)}
     <form method="post" action="${first ? '/einrichtung' : '/radar'}" class="card setup">
       ${csrfField(ctx.csrf)}
@@ -136,7 +154,7 @@ export function setupPage(ctx, { customer, form, error = '', first = true, watch
         <p class="muted">Sie haben ${plural(watchCount, 'Firma', 'Firmen')} auf Ihrer Wunschliste.
           <a href="/wunschliste">Wunschliste bearbeiten</a></p>`)}
       ${first ? '' : html`
-      <section class="q more">
+      <section class="q extra">
         <div class="q-n">${icon('settings', 16)}</div>
         <div class="q-b">
           <h3>Feinheiten</h3>
@@ -155,53 +173,68 @@ export function setupPage(ctx, { customer, form, error = '', first = true, watch
       </div>
     </form>
     ${extra}`;
-  return layout(ctx, { title: first ? 'Einrichtung' : 'Mein Radar', active: first ? '' : '/radar', body });
+  return layout(ctx, { title: first ? 'Einrichtung' : 'Mein Radar', active: first ? '' : '/radar', body, width: 'mid', focus: first });
 }
 
 // ---------------------------------------------------------------------------
-// Ausgabe: die Zeitung
+// Ausgabe: die Arbeitsliste der Woche
 
-function story(item, { lead = false } = {}) {
+// Die Ausgabe ist nach dem geordnet, was der Vertrieb tun soll. Treffer von der Wunschliste stehen immer oben.
+const GROUPS = [
+  ['watch', 'Auf Ihrer Wunschliste', 'Firmen von Ihrer Liste, in jeder Phase', 'star', 'amber'],
+  ['now', 'Jetzt ansprechen', 'Phase 2 und 3 · das beste Zeitfenster', 'bolt', 'amber'],
+  ['early', 'Beobachten', 'Phase 1 · Kontakt aufbauen', 'eye', 'blue'],
+  ['late', 'Vergabe läuft', 'Phase 4 · Angebot abgeben oder vormerken', 'clock', 'grey'],
+];
+const groupOf = (item) => {
+  if (item.watch) return 'watch';
+  if (BEST_WINDOW.has(item.project.phase)) return 'now';
+  return item.project.phase === 1 ? 'early' : 'late';
+};
+
+function editionRow(item) {
   const { project: p, events } = item;
   const ev = events[0];
   const kind = EVENT_KINDS[ev.kind]?.label || ev.kind;
   return html`
-    <article class="story${lead ? ' headline' : ''}${item.watch ? ' watch' : ''}">
-      <header>
-        <span class="kicker">${PROJECT_TYPES[p.type] || p.type} · ${regionName(p.region)}</span>
-        ${phasePill(p.phase)}
-      </header>
-      <h2><a href="/projekte/${p.id}">${p.title}</a></h2>
-      <p class="co">${icon('building', 15)}<span>${p.company}${p.place ? html` · ${p.place}` : ''}</span></p>
-      ${p.summary && lead ? html`<p class="sum">${p.summary}</p>` : ''}
-      <dl class="facts">
-        <div><dt>Stand</dt><dd>${kind} · ${fmtDate(ev.event_date)}${events.length > 1 ? html` <em>und ${plural(events.length - 1, 'weitere Meldung', 'weitere Meldungen')}</em>` : ''}</dd></div>
-        <div><dt>Größe</dt><dd>${fmtSize(p) || 'nicht bekannt'}</dd></div>
-        <div><dt>Quelle</dt><dd>${sourceOf(ev)}</dd></div>
-      </dl>
-      <div class="next"><b>Ihr nächster Schritt:</b> ${nextStepOf(p)}</div>
-      <footer>
-        <span class="tags">
-          ${item.watch ? html`<span class="tag watch">${icon('star', 13)}Auf Ihrer Wunschliste</span>` : ''}
-          <span class="tag ${item.isNew ? 'new' : 'upd'}">${item.isNew ? 'Neu im Archiv' : 'Neuer Stand'}</span>
-        </span>
-        <a class="more" href="/projekte/${p.id}">Zum Projekt${icon('arrow', 15)}</a>
-      </footer>
+    <article class="row">
+      <div class="row-main">
+        <h3><a href="/projekte/${p.id}">${p.title}</a></h3>
+        <p class="row-co">${item.watch ? icon('star', 13) : ''}${[p.company, placeOf(p), PROJECT_TYPES[p.type] || p.type].filter(Boolean).join(' · ')}</p>
+        <p class="row-next${BEST_WINDOW.has(p.phase) ? '' : ' calm'}">${icon('arrow', 14)}<span>${stepShort(p)}</span></p>
+      </div>
+      <div class="row-ev">
+        <b>${kind}</b>
+        <span>${fmtDate(ev.event_date)}${events.length > 1 ? ` · und ${plural(events.length - 1, 'weitere Meldung', 'weitere Meldungen')}` : ''}</span>
+        <span>${sourceShort(ev)}</span>
+      </div>
+      <div class="row-size">
+        ${p.area_m2 != null ? html`<b>${fmtArea(p.area_m2)}</b>` : ''}
+        ${p.invest_eur != null ? html`<span>${fmtInvest(p.invest_eur)}</span>` : ''}
+        ${p.area_m2 == null && p.invest_eur == null ? html`<span>nicht bekannt</span>` : ''}
+      </div>
+      <div class="row-ph">
+        ${phaseMark(p.phase)}
+        <span class="tag ${item.isNew ? 'new' : 'upd'}">${item.isNew ? 'Neu im Archiv' : 'Neuer Stand'}</span>
+      </div>
+      <span class="row-go" aria-hidden="true">${icon('chevron', 16)}</span>
     </article>`;
 }
 
-function phaseLegend(items) {
+function phaseFunnel(items) {
   const counts = { 1: 0, 2: 0, 3: 0, 4: 0 };
   for (const i of items) counts[i.project.phase] += 1;
+  const width = (n) => (items.length ? Math.round((counts[n] / items.length) * 10) : 0);
   return html`
     <div class="card side">
-      <h3>Die vier Kaufphasen</h3>
-      <ol class="legend">
+      <h3>Kaufphasen in dieser Ausgabe</h3>
+      <ol class="funnel">
         ${[1, 2, 3, 4].map((n) => html`
-          <li class="${BEST_WINDOW.has(n) ? 'best' : ''}">
+          <li>
             <span class="dot p${n}">${n}</span>
             <span class="lg-t"><b>${PHASES[n].name}</b><small>${PHASES[n].kurz}</small></span>
             <span class="lg-n">${counts[n]}</span>
+            <span class="share p${n}"><i class="w${width(n)}"></i></span>
           </li>`)}
       </ol>
       <p class="hint">Phase 2 und 3 sind das beste Fenster für die Ansprache.</p>
@@ -209,72 +242,115 @@ function phaseLegend(items) {
 }
 
 export function editionPage(ctx, { edition, items, customer, editions, latest }) {
+  const total = items.length;
   const news = items.filter((i) => i.isNew).length;
   const hits = items.filter((i) => i.watch).length;
-  const byType = {};
-  for (const i of items) byType[i.project.type] = (byType[i.project.type] || 0) + 1;
+  const now = items.filter((i) => BEST_WINDOW.has(i.project.phase)).length;
+  const priced = items.filter((i) => i.project.invest_eur != null);
+  const invest = priced.reduce((sum, i) => sum + i.project.invest_eur, 0);
   const scope = [describeAreas(customer.regions, describeAreas(customer.licence)), SEGMENTS[customer.segment] || '', describeSize(customer)]
     .filter(Boolean).join(' · ');
   const body = html`
-    <div class="masthead">
-      <div class="mast-row">
-        <span class="mast-name">PROJEKTRADAR</span>
-        <span class="mast-meta">Ausgabe KW ${edition.week} · ${fmtDateLong(edition.date)}</span>
+    ${pageHead({
+    over: fmtDateLong(edition.date),
+    title: `Ausgabe KW ${edition.week}`,
+    sub: html`Ihr Radar: <b>${scope}</b> <a href="/radar">Anpassen</a>`,
+  })}
+    ${latest ? '' : html`
+    <p class="oldnote">${icon('clock', 15)}<span>Sie sehen eine frühere Ausgabe.</span><a href="/ausgabe">Zur aktuellen Ausgabe</a></p>`}
+    ${total ? html`
+    <div class="stats">
+      <div class="stat">
+        <span class="stat-l">Projekte in dieser Ausgabe</span>
+        <b class="stat-n">${fmtInt(total)}</b>
+        <span class="stat-s">${[news ? `${news} neu im Archiv` : '', total - news ? `${total - news} mit neuem Stand` : ''].filter(Boolean).join(' · ')}</span>
       </div>
-      <div class="mast-sub">
-        <span>${icon('pin', 15)}Ihr Gebiet: ${scope}</span>
-        ${latest ? '' : html`<a href="/ausgabe" class="mast-back">${icon('back', 15)}Zur aktuellen Ausgabe</a>`}
+      <div class="stat">
+        <span class="stat-l"><i></i>Jetzt ansprechen</span>
+        <b class="stat-n">${fmtInt(now)}</b>
+        <span class="stat-s">in Phase 2 und 3</span>
       </div>
-    </div>
-    <div class="chips">
-      <span class="chip strong">${plural(items.length, 'Projekt', 'Projekte')}</span>
-      ${news ? html`<span class="chip">${news} neu im Archiv</span>` : ''}
-      ${items.length - news ? html`<span class="chip">${items.length - news} mit neuem Stand</span>` : ''}
-      ${hits ? html`<span class="chip watch">${icon('star', 13)}${hits} auf Ihrer Wunschliste</span>` : ''}
-      ${Object.entries(byType).map(([t, n]) => html`<span class="chip soft">${PROJECT_TYPES[t] || t} ${n}</span>`)}
-    </div>
-    <div class="cols">
-      <div class="stories">
-        ${items.length ? html`
-          ${story(items[0], { lead: true })}
-          <div class="storygrid">${items.slice(1).map((i) => story(i))}</div>` : html`
-          <div class="card empty">
-            ${icon('check', 28)}
-            <h2>Diese Woche gibt es nichts Neues in Ihrem Gebiet.</h2>
-            <p class="muted">Wir haben die Quellen geprüft. Kein Projekt passt in dieser Ausgabe zu Ihrem Filter.</p>
-            <a class="btn" href="/projekte">Zum Archiv</a>
-          </div>`}
+      <a class="stat" href="/wunschliste">
+        <span class="stat-l">Auf Ihrer Wunschliste</span>
+        <b class="stat-n">${fmtInt(hits)}</b>
+        <span class="stat-s">${hits ? 'stehen ganz oben' : 'kein Treffer in dieser Ausgabe'}</span>
+      </a>
+      <div class="stat">
+        <span class="stat-l">Investitionssumme</span>
+        <b class="stat-n">${priced.length ? fmtInvest(invest) : 'offen'}</b>
+        <span class="stat-s">${priced.length ? `bei ${priced.length} von ${total} Projekten bekannt` : 'bei keinem Projekt bekannt'}</span>
+      </div>
+    </div>` : ''}
+    <div class="cols late">
+      <div>
+        ${total ? html`
+        <div class="card work">
+          <div class="work-head"><span>Projekt und nächster Schritt</span><span>Letzter Stand</span><span>Größe</span><span>Phase</span><span></span></div>
+          ${GROUPS.map(([key, title, hint, ic, tone]) => {
+    const rows = items.filter((i) => groupOf(i) === key);
+    return rows.length ? html`
+          <header class="grp-h">
+            <span class="chip-ic ${tone}">${icon(ic, 15)}</span>
+            <h2>${title}</h2>
+            <span class="count">${rows.length}</span>
+            <p>${hint}</p>
+          </header>
+          ${rows.map(editionRow)}` : '';
+  })}
+        </div>` : html`
+        <div class="card empty">
+          ${icon('check', 28)}
+          <h2>Diese Woche gibt es nichts Neues in Ihrem Gebiet.</h2>
+          <p class="muted">Wir haben die Quellen geprüft. Kein Projekt passt in dieser Ausgabe zu Ihrem Filter.</p>
+          <p class="empty-act"><a class="btn primary" href="/projekte">Archiv ansehen</a><a class="btn" href="/radar">Gebiet oder Größe anpassen</a></p>
+        </div>`}
       </div>
       <aside class="aside">
-        ${phaseLegend(items)}
-        <div class="card side">
-          <h3>Mitnehmen</h3>
-          <a class="btn primary block" href="/ausgabe/${edition.id}/export.csv">${icon('download', 17)}Excel-Liste laden</a>
-          <a class="btn block" href="/konnektor">${icon('plug', 17)}Im eigenen Assistenten fragen</a>
-        </div>
+        ${phaseFunnel(items)}
         <div class="card side">
           <h3>Frühere Ausgaben</h3>
           <ul class="edlist">
             ${editions.map((e) => html`
               <li class="${e.id === edition.id ? 'on' : ''}">
-                <a href="/ausgabe/${e.id}"><span>${editionLabel(e)}</span><b>${e.count}</b></a>
+                <a href="/ausgabe/${e.id}"><span>${editionLabel(e)}</span><b>${plural(e.count, 'Projekt', 'Projekte')}</b></a>
               </li>`)}
           </ul>
         </div>
+        <div class="card side tint">
+          <h3>${icon('plug', 16)}Im eigenen Assistenten fragen</h3>
+          <p class="muted">Ihr KI-Assistent liest diese Ausgabe über den Konnektor. Er gleicht sie mit Ihrem CRM ab.</p>
+          <a class="btn" href="/konnektor">Konnektor einrichten</a>
+        </div>
       </aside>
     </div>`;
-  return layout(ctx, { title: `Ausgabe KW ${edition.week}`, active: '/ausgabe', body, wide: true });
+  // Die Liste der Ausgaben ist nach Datum absteigend sortiert: davor steht die neuere, danach die ältere.
+  const at = editions.findIndex((e) => e.id === edition.id);
+  const older = at >= 0 ? editions[at + 1] : null;
+  const newer = at > 0 ? editions[at - 1] : null;
+  return layout(ctx, {
+    title: `Ausgabe KW ${edition.week}`,
+    active: '/ausgabe',
+    width: 'full',
+    body,
+    crumbs: [['Ausgabe', '/ausgabe'], `KW ${edition.week}`],
+    actions: html`
+      ${older ? html`<a class="btn step" href="/ausgabe/${older.id}" title="Ältere Ausgabe: KW ${older.week}">${icon('back', 15)}<span>KW ${older.week}</span></a>` : ''}
+      ${newer ? html`<a class="btn step" href="/ausgabe/${newer.id}" title="Neuere Ausgabe: KW ${newer.week}"><span>KW ${newer.week}</span>${icon('arrow', 15)}</a>` : ''}
+      ${total ? html`<a class="btn primary" href="/ausgabe/${edition.id}/export.csv" title="Excel-Liste laden">${icon('download', 16)}<span>Excel-Liste laden</span></a>` : ''}`,
+  });
 }
 
 export function noEditionPage(ctx) {
   return layout(ctx, {
     title: 'Ausgabe',
     active: '/ausgabe',
+    width: 'mid',
     body: html`
       <div class="card empty">
         ${icon('clock', 28)}
         <h2>Ihre erste Ausgabe erscheint am Montag.</h2>
-        <p class="muted">Ihr Radar ist eingerichtet. Sobald die Redaktion die nächste Ausgabe abschließt, steht sie hier.</p>
+        <p class="muted">Ihr Radar ist eingerichtet. Sobald die Redaktion die nächste Ausgabe abschließt, steht sie hier. Bis dahin lohnen sich zwei Schritte.</p>
+        <p class="empty-act"><a class="btn primary" href="/wunschliste">Wunschkunden eintragen</a><a class="btn" href="/projekte">Im Archiv stöbern</a></p>
       </div>`,
   });
 }
@@ -296,55 +372,53 @@ export function archivePage(ctx, { result, f, customer }) {
         <option value="">Alle</option>
         ${options.map(([v, l]) => html`<option value="${v}" ${String(value) === String(v) ? raw('selected') : ''}>${l}</option>`)}
       </select></label>`;
+  const filtered = Boolean(f.q || f.phase || f.type || f.country || f.watch || f.all);
   const body = html`
-    <div class="pagehead">
-      <div>
-        <span class="eyebrow blue">ARCHIV</span>
-        <h1>Alle Projekte</h1>
-        <p class="lead">Jedes Projekt mit seiner ganzen Geschichte. ${f.all
-    ? html`Sie sehen Ihr ganzes Lizenzgebiet: ${describeAreas(customer.licence)}.`
-    : html`Sie sehen, was zu Ihrem Filter passt.`}</p>
-      </div>
-    </div>
-    <form method="get" action="/projekte" class="card filters">
-      <label class="field grow"><span>Suche</span>
-        <div class="searchbox">${icon('search', 17)}<input type="search" name="q" value="${f.q}" placeholder="Firma, Ort oder Stichwort"></div></label>
-      ${select('phase', 'Phase', [1, 2, 3, 4].map((n) => [n, `${n} · ${PHASES[n].name}`]), f.phase)}
-      ${select('type', 'Art', Object.entries(PROJECT_TYPES), f.type)}
-      ${select('country', 'Land', Object.entries(COUNTRIES), f.country)}
-      <div class="filter-checks">
-        <label class="check"><input type="checkbox" name="watch" value="1" ${f.watch ? raw('checked') : ''}><span>Nur Wunschliste</span></label>
-        <label class="check"><input type="checkbox" name="all" value="1" ${f.all ? raw('checked') : ''}><span>Ganzes Lizenzgebiet</span></label>
-      </div>
-      <button class="btn primary">Filtern</button>
-    </form>
-    <div class="listhead">
-      <b>${plural(total, 'Projekt', 'Projekte')}</b>
-      ${f.q || f.phase || f.type || f.country || f.watch || f.all ? html`<a href="/projekte">Filter zurücksetzen</a>` : ''}
-    </div>
-    ${items.length ? html`
+    ${pageHead({
+    title: html`Projekte <span class="count">${fmtInt(total)}</span>`,
+    sub: html`Jedes Projekt mit seiner ganzen Geschichte. ${f.all
+      ? html`Sie sehen Ihr ganzes Lizenzgebiet: ${describeAreas(customer.licence)}.`
+      : html`Sie sehen, was zu Ihrem Filter passt.`}`,
+  })}
     <div class="card table">
-      <div class="tr th"><span>Projekt</span><span>Ort</span><span>Größe</span><span>Stand</span><span>Phase</span></div>
+      <form method="get" action="/projekte" class="filters">
+        <label class="field grow"><span>Suche</span>
+          <div class="searchbox">${icon('search', 16)}<input type="search" name="q" value="${f.q}" placeholder="Firma, Ort oder Stichwort"></div></label>
+        ${select('phase', 'Phase', [1, 2, 3, 4].map((n) => [n, `${n} · ${PHASES[n].name}`]), f.phase)}
+        ${select('type', 'Art', Object.entries(PROJECT_TYPES), f.type)}
+        ${select('country', 'Land', Object.entries(COUNTRIES), f.country)}
+        <div class="filter-checks">
+          <label class="check"><input type="checkbox" name="watch" value="1" ${f.watch ? raw('checked') : ''}><span>Nur Wunschliste</span></label>
+          <label class="check"><input type="checkbox" name="all" value="1" ${f.all ? raw('checked') : ''}><span>Ganzes Lizenzgebiet</span></label>
+        </div>
+        <button class="btn primary">Filtern</button>
+        ${filtered ? html`<a class="btn" href="/projekte">Zurücksetzen</a>` : ''}
+      </form>
+      ${items.length ? html`
+      <div class="tr th"><span>Projekt</span><span class="c-ort">Ort</span><span>Größe</span><span>Letzter Stand</span><span>Phase</span></div>
       ${items.map(({ project: p, last, watch }) => html`
         <a class="tr" href="/projekte/${p.id}">
-          <span class="c-main"><b>${p.title}</b><small>${watch ? html`${icon('star', 12)}` : ''}${p.company} · ${PROJECT_TYPES[p.type] || p.type}</small></span>
-          <span data-l="Ort">${placeOf(p)}</span>
+          <span class="c-main"><b>${p.title}</b><small>${watch ? html`${icon('star', 12)}` : ''}${p.company} · ${PROJECT_TYPES[p.type] || p.type}<span class="c-place"> · ${placeOf(p)}</span></small></span>
+          <span class="c-ort" data-l="Ort">${placeOf(p)}</span>
           <span data-l="Größe">${fmtSize(p) || 'nicht bekannt'}</span>
           <span data-l="Stand">${last ? html`${EVENT_KINDS[last.kind]?.label || last.kind}<small>${fmtDate(last.event_date)}</small>` : ''}</span>
-          <span>${phasePill(p.phase)}</span>
+          <span>${phaseMark(p.phase)}</span>
         </a>`)}
-    </div>
-    <div class="pager">
-      ${offset > 0 ? html`<a class="btn" href="/projekte${qs({ offset: Math.max(0, offset - limit) })}">${icon('back', 15)}Zurück</a>` : html`<span></span>`}
-      <span class="muted">${offset + 1} bis ${Math.min(offset + limit, total)} von ${fmtInt(total)}</span>
-      ${offset + limit < total ? html`<a class="btn" href="/projekte${qs({ offset: offset + limit })}">Weiter${icon('arrow', 15)}</a>` : html`<span></span>`}
-    </div>` : html`
-    <div class="card empty">
-      ${icon('search', 28)}
-      <h2>Kein Projekt passt zu dieser Suche.</h2>
-      <p class="muted">Ändern Sie den Filter oder schalten Sie „Ganzes Lizenzgebiet“ ein.</p>
-    </div>`}`;
-  return layout(ctx, { title: 'Projekte', active: '/projekte', body, wide: true });
+      <div class="tablefoot">
+        <span>${offset + 1} bis ${Math.min(offset + limit, total)} von ${plural(total, 'Projekt', 'Projekten')}</span>
+        <div>
+          ${offset > 0 ? html`<a class="btn small" href="/projekte${qs({ offset: Math.max(0, offset - limit) })}">${icon('back', 14)}Zurück</a>` : ''}
+          ${offset + limit < total ? html`<a class="btn small" href="/projekte${qs({ offset: offset + limit })}">Weiter${icon('arrow', 14)}</a>` : ''}
+        </div>
+      </div>` : html`
+      <div class="empty">
+        ${icon('search', 28)}
+        <h2>Kein Projekt passt zu dieser Suche.</h2>
+        <p class="muted">Ändern Sie den Filter oder schalten Sie „Ganzes Lizenzgebiet“ ein.</p>
+        <p class="empty-act"><a class="btn primary" href="/projekte">Filter zurücksetzen</a>${f.all ? '' : html`<a class="btn" href="/projekte?all=1">Ganzes Lizenzgebiet zeigen</a>`}</p>
+      </div>`}
+    </div>`;
+  return layout(ctx, { title: 'Projekte', active: '/projekte', body });
 }
 
 // ---------------------------------------------------------------------------
@@ -355,32 +429,32 @@ export function projectPage(ctx, { data }) {
   const firstInPhase = {};
   for (const ev of [...events].reverse()) if (!firstInPhase[ev.phase]) firstInPhase[ev.phase] = ev.event_date;
   const body = html`
-    <a class="crumb" href="/projekte">${icon('back', 15)}Alle Projekte</a>
     <div class="phead">
-      <div class="phead-l">
-        <span class="kicker">${PROJECT_TYPES[p.type] || p.type}${p.sector ? html` · ${p.sector}` : ''}</span>
+      <div>
+        <span class="ph-over">${PROJECT_TYPES[p.type] || p.type}${p.sector ? html` · ${p.sector}` : ''}</span>
         <h1>${p.title}</h1>
-        <p class="co big">${icon('building', 18)}<span>${p.company}</span></p>
+        <p class="co big">${icon('building', 17)}<b>${p.company}</b><span>${placeOf(p)}, ${COUNTRIES[p.country] || p.country}</span></p>
+        ${watch || !inFilter ? html`
         <div class="tags">
           ${watch ? html`<span class="tag watch">${icon('star', 13)}Auf Ihrer Wunschliste</span>` : ''}
           ${inFilter ? '' : html`<span class="tag upd">Außerhalb Ihres Filters</span>`}
-        </div>
+        </div>` : ''}
       </div>
       <div class="phead-r">${phasePill(p.phase)}</div>
     </div>
     <ol class="stepper">
       ${[1, 2, 3, 4].map((n) => html`
-        <li class="${n < p.phase ? 'done' : n === p.phase ? 'now' : ''}${BEST_WINDOW.has(n) ? ' best' : ''}">
-          <span class="st-n">${n < p.phase ? icon('check', 15) : n}</span>
+        <li class="${n < p.phase ? 'done' : n === p.phase ? 'now' : ''}">
+          <span class="st-n">${n < p.phase ? icon('check', 14) : n}</span>
           <span class="st-t"><b>${PHASES[n].name}</b><small>${firstInPhase[n] ? `seit ${fmtDate(firstInPhase[n])}` : n > p.phase ? 'noch offen' : 'ohne Meldung'}</small></span>
         </li>`)}
     </ol>
     <div class="cols">
       <div>
-        <div class="next big"><b>Ihr nächster Schritt</b><p>${nextStepOf(p)}</p></div>
+        <div class="next big"><span class="chip-ic amber">${icon('bolt', 15)}</span><b>Ihr nächster Schritt</b><p>${nextStepOf(p)}</p></div>
         ${p.summary ? html`<div class="card pad"><h3>Worum es geht</h3><p>${p.summary}</p></div>` : ''}
         <div class="card pad">
-          <h3>Verlauf</h3>
+          <div class="cardhead"><h3>Verlauf</h3><span class="count">${plural(events.length, 'Meldung', 'Meldungen')}</span></div>
           <ol class="timeline">
             ${events.map((ev) => html`
               <li>
@@ -398,19 +472,19 @@ export function projectPage(ctx, { data }) {
         <div class="card side">
           <h3>Eckdaten</h3>
           <dl class="kv">
-            <div><dt>${icon('pin', 15)}Ort</dt><dd>${placeOf(p)}, ${COUNTRIES[p.country] || p.country}</dd></div>
-            <div><dt>${icon('ruler', 15)}Größe</dt><dd>${fmtSize(p) || 'nicht bekannt'}</dd></div>
-            <div><dt>${icon('layers', 15)}Phase</dt><dd>${p.phase} · ${PHASES[p.phase].name}</dd></div>
-            <div><dt>${icon('clock', 15)}Meldungen</dt><dd>${events.length}</dd></div>
+            <div><dt>${icon('pin', 15)}Ort</dt><dd>${placeOf(p)}</dd></div>
+            <div><dt>${icon('ruler', 15)}Fläche</dt><dd>${p.area_m2 != null ? fmtArea(p.area_m2) : 'nicht bekannt'}</dd></div>
+            <div><dt>${icon('layers', 15)}Investition</dt><dd>${p.invest_eur != null ? fmtInvest(p.invest_eur) : 'nicht bekannt'}</dd></div>
+            <div><dt>${icon('radar', 15)}Phase</dt><dd>${p.phase} · ${PHASES[p.phase].name}</dd></div>
           </dl>
         </div>
         <div class="card side tint">
-          <h3>So prüfen wir</h3>
+          <h3>${icon('shield', 16)}So prüfen wir</h3>
           <p class="muted">Jede Meldung kommt aus einer benannten Quelle. Ein Mensch hat sie gelesen und freigegeben.</p>
         </div>
       </aside>
     </div>`;
-  return layout(ctx, { title: p.title, active: '/projekte', body, wide: true });
+  return layout(ctx, { title: p.title, active: '/projekte', body, crumbs: [['Projekte', '/projekte'], p.title] });
 }
 
 // ---------------------------------------------------------------------------
@@ -418,13 +492,10 @@ export function projectPage(ctx, { data }) {
 
 export function watchPage(ctx, { entries, hits, max }) {
   const body = html`
-    <div class="pagehead">
-      <div>
-        <span class="eyebrow blue">WUNSCHLISTE</span>
-        <h1>Ihre Wunschkunden</h1>
-        <p class="lead">Baut eine dieser Firmen, steht das Projekt in Ihrer Ausgabe ganz oben.</p>
-      </div>
-    </div>
+    ${pageHead({
+    title: html`Ihre Wunschkunden <span class="count">${entries.length} von ${fmtInt(max)}</span>`,
+    sub: 'Baut eine dieser Firmen, steht das Projekt in Ihrer Ausgabe ganz oben.',
+  })}
     <div class="cols even">
       <div>
         <form method="post" action="/wunschliste" class="card pad">
@@ -451,11 +522,13 @@ export function watchPage(ctx, { entries, hits, max }) {
             <ul class="hitlist">
               ${hits.map((p) => html`
                 <li><a href="/projekte/${p.id}"><span><b>${p.company}</b><small>${p.title} · ${placeOf(p)}</small></span>${phasePill(p.phase)}</a></li>`)}
-            </ul>` : html`<p class="muted">Noch kein Projekt einer Firma von Ihrer Liste.</p>`}
+            </ul>` : html`<p class="muted">${entries.length
+    ? 'Noch kein Projekt einer Firma von Ihrer Liste. Sobald eine baut, steht sie hier und oben in Ihrer Ausgabe.'
+    : 'Tragen Sie links Ihre ersten Firmen ein. Dann zeigen wir hier jedes Projekt, das zu ihnen gehört.'}</p>`}
         </div>
         <div class="card pad">
           <div class="cardhead">
-            <h3>Ihre Liste <span class="count">${entries.length} von ${fmtInt(max)}</span></h3>
+            <h3>Ihre Liste</h3>
             ${entries.length ? html`
               <form method="post" action="/wunschliste/leeren" data-confirm="Die ganze Wunschliste leeren?">
                 ${csrfField(ctx.csrf)}<button class="linkbtn danger">Alle entfernen</button>
@@ -468,7 +541,7 @@ export function watchPage(ctx, { entries, hits, max }) {
                   <form method="post" action="/wunschliste/${e.id}/entfernen">${csrfField(ctx.csrf)}
                     <button class="iconbtn small" title="Entfernen" aria-label="${e.company} entfernen">${icon('x', 14)}</button></form>
                 </li>`)}
-            </ul>` : html`<p class="muted">Ihre Liste ist leer.</p>`}
+            </ul>` : html`<p class="muted">Ihre Liste ist noch leer.</p>`}
         </div>
       </div>
     </div>`;
@@ -481,13 +554,11 @@ export function watchPage(ctx, { entries, hits, max }) {
 export function connectorPage(ctx, { customer, newUrl = '' }) {
   const active = Boolean(customer.mcp_token_hash);
   const body = html`
-    <div class="pagehead">
-      <div>
-        <span class="eyebrow blue">KONNEKTOR</span>
-        <h1>Der Projektradar in Ihrem KI-Assistenten</h1>
-        <p class="lead">Fragen Sie Ihren Assistenten nach neuen Projekten. Er liest unser Archiv und vergleicht es mit Ihrem CRM. Ihre Kundenliste verlässt Ihr Haus nicht.</p>
-      </div>
-    </div>
+    ${pageHead({
+    title: 'Der Projektradar in Ihrem KI-Assistenten',
+    sub: 'Fragen Sie Ihren Assistenten nach neuen Projekten. Er liest unser Archiv und vergleicht es mit Ihrem CRM. Ihre Kundenliste verlässt Ihr Haus nicht.',
+    side: active ? html`<span class="state on">${icon('check', 14)}Zugang aktiv</span>` : html`<span class="state off">noch nicht eingerichtet</span>`,
+  })}
     ${newUrl ? html`
     <div class="card pad keybox">
       <h3>${icon('key', 18)}Ihre persönliche Adresse</h3>
@@ -557,9 +628,9 @@ export function connectorPage(ctx, { customer, newUrl = '' }) {
 
 export function passwordCard(ctx, { action, error = '' }) {
   return html`
-    <form method="post" action="${action}" class="card pad narrow">
+    <form method="post" action="${action}" class="card pad narrow" id="konto">
       ${csrfField(ctx.csrf)}
-      <h3>Passwort ändern</h3>
+      <h3>${icon('lock', 16)}Passwort ändern</h3>
       ${errorBox(error)}
       <label class="field"><span>Aktuelles Passwort</span><input type="password" name="current" autocomplete="current-password" required></label>
       <label class="field"><span>Neues Passwort</span><input type="password" name="password" autocomplete="new-password" minlength="${MIN_PASSWORD}" required>

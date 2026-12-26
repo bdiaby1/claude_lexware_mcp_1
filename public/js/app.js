@@ -3,6 +3,30 @@
 (() => {
   const all = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
+  // --- Menü und Suche: Tastenkürzel ---
+  const drawer = document.getElementById('nav-open');
+  const search = document.querySelector('[data-search]');
+  const hint = document.querySelector('[data-kbd]');
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  if (search && hint) {
+    hint.textContent = mac ? '\u2318K' : 'Strg K';
+    hint.hidden = false;
+  }
+  document.addEventListener('keydown', (e) => {
+    // Esc schließt das Menü auf dem Handy.
+    if (e.key === 'Escape' && drawer && drawer.checked) {
+      drawer.checked = false;
+      return;
+    }
+    // Strg+K oder Cmd+K springt in die Suche.
+    if (search && (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (drawer && window.matchMedia('(max-width: 900px)').matches) drawer.checked = true;
+      search.focus();
+      search.select();
+    }
+  });
+
   // --- Gebietsauswahl: "Ganz Land" und einzelne Regionen schließen sich aus ---
   for (const area of all('[data-area]')) {
     const whole = area.querySelector('[data-area-all]');

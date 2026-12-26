@@ -73,6 +73,11 @@ const ICONS = {
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17.500l9 5 9-5"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500h.01"/>',
   file: '<path d="M6 3h8l4 4v14H6V3zM14 3v4h4"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+  home: '<path d="m3 11 9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
 };
 
 export function icon(name, size = 18) {
@@ -88,6 +93,26 @@ export function phasePill(phase) {
   const p = PHASES[phase];
   if (!p) return '';
   return html`<span class="pill phase p${phase}${BEST_WINDOW.has(phase) ? ' best' : ''}">Phase ${phase} · ${p.name}</span>`;
+}
+
+/** Phase als kleine Anzeige: vier Felder, gefüllt bis zur aktuellen Phase, dazu immer der Name. */
+export function phaseMark(phase) {
+  const p = PHASES[phase];
+  if (!p) return '';
+  return html`<span class="phasemark p${phase}${BEST_WINDOW.has(phase) ? ' best' : ''}"><span class="meter m${phase}" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>Phase ${phase} · ${p.name}</b></span>`;
+}
+
+/** Kopf einer Seite: kleine Zeile darüber, Überschrift, ein Satz darunter, rechts Marken oder Knöpfe. */
+export function pageHead({ over = '', title, sub = '', side = '' }) {
+  return html`
+    <div class="ph">
+      <div class="ph-main">
+        ${over ? html`<span class="ph-over">${over}</span>` : ''}
+        <h1>${title}</h1>
+        ${sub ? html`<p class="ph-sub">${sub}</p>` : ''}
+      </div>
+      ${side ? html`<div class="ph-act">${side}</div>` : ''}
+    </div>`;
 }
 
 export const csrfField = (token) => html`<input type="hidden" name="_csrf" value="${token}">`;
@@ -161,23 +186,35 @@ export function areaPicker({ name, selected = [], allowed = [] }) {
 }
 
 // ---------------------------------------------------------------------------
-// Seitenrahmen
+// Seitenrahmen: Menü links, Arbeitsfläche rechts
 
 const NAV_KUNDE = [
-  ['/ausgabe', 'Ausgabe', 'news'],
-  ['/projekte', 'Projekte', 'list'],
-  ['/wunschliste', 'Wunschliste', 'star'],
-  ['/konnektor', 'Konnektor', 'plug'],
+  ['Radar', [
+    ['/ausgabe', 'Ausgabe', 'news'],
+    ['/projekte', 'Projekte', 'list'],
+    ['/wunschliste', 'Wunschliste', 'star'],
+  ]],
+  ['Einrichten', [
+    ['/radar', 'Mein Radar', 'settings'],
+    ['/konnektor', 'Konnektor', 'plug'],
+  ]],
 ];
 
 const NAV_ADMIN = [
-  ['/redaktion', 'Übersicht', 'layers'],
-  ['/redaktion/eingang', 'Eingang', 'inbox'],
-  ['/redaktion/projekte', 'Archiv', 'archive'],
-  ['/redaktion/ausgaben', 'Ausgaben', 'news'],
-  ['/redaktion/kunden', 'Kunden', 'users'],
-  ['/redaktion/leser', 'Leser', 'radar'],
+  ['Redaktion', [
+    ['/redaktion', 'Übersicht', 'home'],
+    ['/redaktion/eingang', 'Eingang', 'inbox'],
+    ['/redaktion/projekte', 'Archiv', 'archive'],
+    ['/redaktion/ausgaben', 'Ausgaben', 'news'],
+  ]],
+  ['Verwaltung', [
+    ['/redaktion/kunden', 'Kunden', 'users'],
+    ['/redaktion/leser', 'Leser', 'radar'],
+  ]],
 ];
+
+// Das Zeichen des Produkts. Dieselbe Form wie das Symbol im Browser-Tab.
+const RADAR_MARK = raw('<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#16244A"/><circle cx="16" cy="16" r="9" fill="none" stroke="#fff" stroke-width="2"/><circle cx="16" cy="16" r="4.5" fill="none" stroke="#fff" stroke-width="2" opacity=".55"/><path d="M16 16 22.5 9.5" stroke="#F5A623" stroke-width="2.6" stroke-linecap="round"/><circle cx="16" cy="16" r="2" fill="#F5A623"/></svg>');
 
 function head(title, ctx) {
   return html`<!doctype html>
@@ -186,6 +223,7 @@ function head(title, ctx) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#F3F5F9">
 <title>${title} · Projektradar</title>
 <link rel="stylesheet" href="/static/css/app.css?v=${ctx.version}">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
@@ -196,47 +234,111 @@ const demoBar = (ctx) => (ctx.demo
   ? html`<div class="demobar">${icon('info', 15)}<span>Demo-Daten. Alle Projekte, Firmen und Quellen sind erfunden.</span></div>`
   : '');
 
-/** Rahmen für angemeldete Seiten. ctx: { user, csrf, version, demo, path, badge } */
-export function layout(ctx, { title, active, body, wide = false }) {
-  const admin = ctx.user?.role === 'admin';
-  const nav = admin ? NAV_ADMIN : NAV_KUNDE;
-  const home = admin ? '/redaktion' : '/ausgabe';
-  return html`${head(title, ctx)}
-<body class="${admin ? 'is-admin' : 'is-kunde'}">
-${demoBar(ctx)}
-<header class="top">
-  <div class="top-in">
-    <a class="brand" href="${home}">
-      <img src="/static/img/logo.png" alt="LeadPioneer" width="127" height="40">
-      <span class="brand-sep" aria-hidden="true"></span>
-      <span class="brand-name">Projektradar${admin ? html`<em>Redaktion</em>` : ''}</span>
-    </a>
-    <nav class="nav" aria-label="Hauptmenü">
-      ${nav.map(([href, label, ic]) => html`
-        <a href="${href}" class="${active === href ? 'on' : ''}" ${active === href ? raw('aria-current="page"') : ''}>
-          ${icon(ic, 17)}<span>${label}</span>${href === '/redaktion/eingang' && ctx.badge ? html`<b class="badge">${ctx.badge}</b>` : ''}
-        </a>`)}
-    </nav>
-    <div class="acct">
-      <a href="${admin ? '/redaktion/konto' : '/radar'}" class="acct-me ${active === '/radar' || active === '/redaktion/konto' ? 'on' : ''}" title="${ctx.user.email}">
-        <span class="avatar" aria-hidden="true">${(ctx.user.name || ctx.user.email).slice(0, 1).toUpperCase()}</span>
-        <span class="acct-label">${admin ? 'Konto' : 'Mein Radar'}</span>
-      </a>
-      <form method="post" action="/abmelden">
-        ${csrfField(ctx.csrf)}
-        <button class="iconbtn" title="Abmelden" aria-label="Abmelden">${icon('logout', 18)}</button>
-      </form>
-    </div>
-  </div>
-</header>
-<main class="page${wide ? ' wide' : ''}">
-${flash(ctx.message)}
-${body}
-</main>
+const pageFoot = html`
 <footer class="foot">
   <span>Projektradar von LeadPioneer</span>
   <span>Jede Meldung ist von einem Menschen geprüft und nennt ihre Quelle.</span>
-</footer>
+</footer>`;
+
+/** Der Pfad oben in der Arbeitsfläche. Einträge: 'Text' oder ['Text', '/ziel']. Der letzte ist die aktuelle Seite. */
+function crumbTrail(items, ic) {
+  const last = items.length - 1;
+  return html`
+    <nav class="crumbs" aria-label="Sie sind hier">
+      <span class="chip-ic">${icon(ic, 15)}</span>
+      ${items.map((c, i) => {
+    const [label, href] = Array.isArray(c) ? c : [c];
+    const sep = i ? icon('chevron', 14) : '';
+    return i === last || !href ? html`${sep}<b>${label}</b>` : html`${sep}<a href="${href}">${label}</a>`;
+  })}
+    </nav>`;
+}
+
+/**
+ * Rahmen für angemeldete Seiten. ctx: { user, csrf, version, demo, badge, workspace }
+ * crumbs: Pfad oben. actions: Knöpfe oben rechts. width: '' | 'mid' | 'slim'.
+ * focus: Seite ohne Menü, für die erste Einrichtung.
+ */
+export function layout(ctx, { title, active = '', body, crumbs, actions = '', width = '', focus = false }) {
+  const admin = ctx.user?.role === 'admin';
+  const groups = admin ? NAV_ADMIN : NAV_KUNDE;
+  const home = admin ? '/redaktion' : '/ausgabe';
+  const account = admin ? '/redaktion/konto' : '/radar#konto';
+  const name = ctx.user.name || ctx.user.email;
+  const current = groups.flatMap(([, items]) => items).find(([href]) => href === active);
+  const main = html`
+  <main class="page${width ? ` ${width}` : ''}" id="inhalt" tabindex="-1">
+${flash(ctx.message)}
+${body}
+  </main>${pageFoot}`;
+
+  if (focus) {
+    return html`${head(title, ctx)}
+<body class="focus ${admin ? 'is-admin' : 'is-kunde'}">
+<a class="skip" href="#inhalt">Zum Inhalt springen</a>
+<header class="fbar">
+  <img src="/static/img/logo.png" alt="LeadPioneer" width="96" height="30">
+  <span class="fbar-sep" aria-hidden="true"></span>
+  <b>Projektradar</b>
+  <form method="post" action="/abmelden">
+    ${csrfField(ctx.csrf)}
+    <button class="btn small">${icon('logout', 15)}<span>Abmelden</span></button>
+  </form>
+</header>
+<div class="sheet">
+  ${demoBar(ctx)}${main}
+</div>
+<script src="/static/js/app.js?v=${ctx.version}" defer></script>
+</body>
+</html>`;
+  }
+
+  return html`${head(title, ctx)}
+<body class="app ${admin ? 'is-admin' : 'is-kunde'}">
+<a class="skip" href="#inhalt">Zum Inhalt springen</a>
+<input type="checkbox" id="nav-open" class="nav-open" aria-label="Menü öffnen">
+<aside class="sidebar" aria-label="Seitenleiste">
+  <div class="side-top">
+    <a class="side-logo" href="${home}"><img src="/static/img/logo.png" alt="LeadPioneer" width="102" height="32"></a>
+    ${admin ? html`<a class="side-add" href="/redaktion/meldung/neu" title="Meldung aufnehmen" aria-label="Meldung aufnehmen">${icon('plus', 16)}</a>` : ''}
+  </div>
+  <a class="side-ws" href="${home}">
+    ${RADAR_MARK}
+    <span class="ws-t"><b>Projektradar</b><small>${ctx.workspace || (admin ? 'Redaktion' : 'Ihr Radar')}</small></span>
+  </a>
+  <form class="side-search" method="get" action="${admin ? '/redaktion/projekte' : '/projekte'}" role="search">
+    ${icon('search', 15)}
+    <input type="search" name="q" placeholder="${admin ? 'Archiv suchen' : 'Projekte suchen'}" aria-label="${admin ? 'Archiv suchen' : 'Projekte suchen'}" data-search>
+    <kbd data-kbd hidden></kbd>
+  </form>
+  <nav class="side-nav" aria-label="Hauptmenü">
+    ${groups.map(([group, items]) => html`
+    <p class="side-h">${group}</p>
+    ${items.map(([href, label, ic]) => html`
+    <a href="${href}" ${active === href ? raw('class="on" aria-current="page"') : ''}>${icon(ic, 17)}<span>${label}</span>${href === '/redaktion/eingang' && ctx.badge ? html`<b class="badge due">${ctx.badge}</b>` : ''}</a>`)}`)}
+  </nav>
+  <div class="side-foot">
+    <div class="side-user">
+      <a href="${account}" ${active === '/redaktion/konto' ? raw('class="on" aria-current="page"') : ''} title="${admin ? 'Konto und Team' : 'Konto'}">
+        <span class="avatar" aria-hidden="true">${name.slice(0, 1).toUpperCase()}</span>
+        <span class="su-t"><b>${name}</b><small>${ctx.user.email}</small></span>
+      </a>
+      <form method="post" action="/abmelden">
+        ${csrfField(ctx.csrf)}
+        <button class="side-out" title="Abmelden" aria-label="Abmelden">${icon('logout', 17)}</button>
+      </form>
+    </div>
+  </div>
+</aside>
+<label class="scrim" for="nav-open"><span class="sr">Menü schließen</span></label>
+<div class="sheet">
+  ${demoBar(ctx)}
+  <header class="bar">
+    <label class="burger" for="nav-open" title="Menü">${icon('menu', 20)}<span class="sr">Menü</span></label>
+    ${crumbTrail(crumbs || [current ? current[1] : title], current ? current[2] : 'user')}
+    ${actions ? html`<div class="bar-a">${actions}</div>` : ''}
+  </header>${main}
+</div>
 <script src="/static/js/app.js?v=${ctx.version}" defer></script>
 </body>
 </html>`;
@@ -249,7 +351,8 @@ export function authLayout(ctx, { title, body }) {
 ${demoBar(ctx)}
 <div class="auth">
   <section class="auth-hero">
-    <div class="auth-brand"><img src="/static/img/logo-white.png" alt="LeadPioneer" width="159" height="50"></div>
+    <div class="auth-radar" aria-hidden="true"></div>
+    <div class="auth-brand"><img src="/static/img/logo-white.png" alt="LeadPioneer" width="140" height="44"></div>
     <div class="auth-claim">
       <span class="eyebrow">PROJEKTRADAR</span>
       <h1>Jeden Montag neue Investitionsprojekte in Ihrem Gebiet.</h1>
@@ -277,7 +380,7 @@ export function messagePage(ctx, { title, text, link = '/', linkLabel = 'Zur Sta
 <body class="is-message">
 <div class="msgpage">
   <div class="msgcard">
-    <img src="/static/img/logo.png" alt="LeadPioneer" width="127" height="40">
+    <img src="/static/img/logo.png" alt="LeadPioneer" width="115" height="36">
     <h1>${title}</h1>
     <p>${text}</p>
     <a class="btn primary" href="${link}">${linkLabel}</a>
