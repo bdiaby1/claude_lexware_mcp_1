@@ -376,11 +376,20 @@ export const REASONS = {
 // Die Einschätzung auf der Karte. Vier kurze Antworten: Passt es? Warum jetzt? Wie groß? Woher wissen wir das?
 // Die Sätze kommen aus den geprüften Daten und aus dem Suchprofil. Kein Sprachmodell schreibt sie.
 
+// Was der Zeitpunkt für den Vertrieb heißt. Der Satz je Schritt passt zu jeder Meldung dieses Schritts.
 const PHASE_TIMING = {
-  1: 'Das Vorhaben ist angekündigt. Über die Technik wird später entschieden.',
+  1: 'Über die Technik wird meist später entschieden.',
   2: 'Die Genehmigung läuft. Die Technik ist meist noch nicht vergeben.',
   3: 'Die Firma baut ihr Projektteam auf. Die Technik ist meist noch nicht vergeben.',
   4: 'Die Ausschreibung läuft oder der Bau hat begonnen. Jetzt zählt ein schnelles Angebot.',
+};
+
+// Meldungen, die mehr sagen als ihr Schritt. Sonst stünde "Genehmigung erteilt" neben "die Genehmigung läuft".
+const KIND_TIMING = {
+  baugenehmigung: 'Der Bau kann beginnen. Die Technik ist meist noch nicht vergeben.',
+  baubeginn: 'Der Bau läuft. Jetzt zählt ein schnelles Angebot.',
+  ausschreibung: 'Die Ausschreibung läuft. Jetzt zählt ein schnelles Angebot.',
+  vergabe: 'Prüfen Sie, ob Ihr Gewerk noch offen ist.',
 };
 
 /** `item` kommt aus `workItems` oder `projectFor`. Ergebnis: { fit, timing, scope } als Text. */
@@ -405,7 +414,9 @@ export function assess(item, customer) {
 
   const timing = [];
   if (ev) timing.push(`${EVENT_KINDS[ev.kind]?.label || ev.kind} am ${fmtDate(ev.event_date)}.`);
-  timing.push(PHASE_TIMING[p.phase] || '');
+  // Der Satz zur Meldung gilt nur, wenn die jüngste Meldung auch den Schritt des Projekts bestimmt.
+  const ownStep = ev && EVENT_KINDS[ev.kind]?.phase === p.phase;
+  timing.push((ownStep && KIND_TIMING[ev.kind]) || PHASE_TIMING[p.phase] || '');
 
   const size = [p.area_m2 != null ? `${fmtArea(p.area_m2)} Fläche` : '', p.invest_eur != null ? `${fmtInvest(p.invest_eur)} Investition` : '']
     .filter(Boolean);

@@ -107,7 +107,7 @@ test('Einschätzung auf der Karte: vier kurze Antworten aus geprüften Angaben',
 
   const a = karte({}, { watch: true });
   assert.equal(a.fit, 'Neues Lager in Hessen. 32.000 m² liegen über Ihrer Schwelle von 5.000 m². Die Firma ist Ihr Wunschkunde.');
-  assert.equal(a.timing, 'Baugenehmigung erteilt am 16.12.2026. Die Genehmigung läuft. Die Technik ist meist noch nicht vergeben.');
+  assert.equal(a.timing, 'Baugenehmigung erteilt am 16.12.2026. Der Bau kann beginnen. Die Technik ist meist noch nicht vergeben.');
   assert.equal(a.scope, '32.000 m² Fläche, 45 Mio. € Investition. Branche: Handel.');
 
   // Genau auf der Schwelle ist nicht "über" der Schwelle.
@@ -122,5 +122,17 @@ test('Einschätzung auf der Karte: vier kurze Antworten aus geprüften Angaben',
   assert.equal(karte({}, {}, { min_area: null, min_invest: null }).fit, 'Neues Lager in Hessen.');
   // Ein übernommenes Projekt kann später außerhalb des Suchprofils liegen.
   assert.equal(karte({}, { inFilter: false }).fit, 'Neues Lager in Hessen. Es liegt außerhalb Ihres Suchprofils.');
-  assert.match(karte({ phase: 4 }).timing, /Jetzt zählt ein schnelles Angebot\.$/);
+
+  // Der Satz zum Zeitpunkt widerspricht der Meldung nie.
+  const zeit = (kind, phase) => assess({ project: { ...projekt, phase }, events: [{ kind, event_date: '2026-12-16' }], inFilter: true }, kunde).timing;
+  assert.equal(zeit('bauantrag', 2), 'Bauantrag gestellt am 16.12.2026. Die Genehmigung läuft. Die Technik ist meist noch nicht vergeben.');
+  assert.equal(zeit('investition', 1), 'Investition angekündigt am 16.12.2026. Über die Technik wird meist später entschieden.');
+  assert.equal(zeit('stelle', 3), 'Stelle ausgeschrieben am 16.12.2026. Die Firma baut ihr Projektteam auf. Die Technik ist meist noch nicht vergeben.');
+  assert.equal(zeit('baubeginn', 4), 'Baubeginn am 16.12.2026. Der Bau läuft. Jetzt zählt ein schnelles Angebot.');
+  assert.equal(zeit('vergabe', 4), 'Lieferant gewählt am 16.12.2026. Prüfen Sie, ob Ihr Gewerk noch offen ist.');
+  // Ist das Projekt schon weiter als seine jüngste Meldung, zählt der Schritt des Projekts.
+  assert.equal(zeit('baugenehmigung', 3), 'Baugenehmigung erteilt am 16.12.2026. Die Firma baut ihr Projektteam auf. Die Technik ist meist noch nicht vergeben.');
+  // Ohne Meldung bleibt der Satz zum Schritt.
+  assert.equal(assess({ project: { ...projekt, phase: 4 }, events: [], inFilter: true }, kunde).timing,
+    'Die Ausschreibung läuft oder der Bau hat begonnen. Jetzt zählt ein schnelles Angebot.');
 });
