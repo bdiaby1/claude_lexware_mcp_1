@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createLimiter, senderKey } from '../src/auth.js';
+import { createLimiter, passwordProblem, senderKey } from '../src/auth.js';
 import { PASSWORD, addAdmin, addCustomer, startApp, visitor } from './helpers.js';
 
 test('Ohne Anmeldung führt jede Seite zur Anmeldung', async () => {
@@ -132,6 +132,10 @@ test('Einladung: Kunde anlegen, Passwort setzen, Radar einrichten', async () => 
     assert.equal((await kunde.get(`/einladung/${token}`)).status, 200);
     const kurz = await kunde.post(`/einladung/${token}`, { password: 'kurz', password2: 'kurz' });
     assert.equal(kurz.status, 422);
+    // Sieben Zeichen sind eines zu wenig.
+    const sieben = await kunde.post(`/einladung/${token}`, { password: 'abc-123', password2: 'abc-123' });
+    assert.equal(sieben.status, 422);
+    assert.match(sieben.text, /mindestens 8 Zeichen/);
     const ungleich = await kunde.post(`/einladung/${token}`, { password: 'ein-langes-passwort', password2: 'ein-anderes-passwort' });
     assert.equal(ungleich.status, 422);
     const gesetzt = await kunde.post(`/einladung/${token}`, { password: 'ein-langes-passwort', password2: 'ein-langes-passwort' });
@@ -245,4 +249,13 @@ test('Die Sperre vergisst die ältesten Einträge, bevor der Speicher wächst', 
   assert.equal(limiter.blocked('absender-20000'), true);
   limiter.fail('absender-0');
   assert.equal(limiter.blocked('absender-0'), false);
+});
+
+test('Passwort: acht Zeichen reichen, sieben nicht', () => {
+  assert.match(passwordProblem('abc-123'), /mindestens 8 Zeichen/);
+  assert.equal(passwordProblem('abc-1234'), null);
+  assert.match(passwordProblem(''), /mindestens 8 Zeichen/);
+  assert.match(passwordProblem(undefined), /mindestens 8 Zeichen/);
+  assert.equal(passwordProblem('x'.repeat(200)), null);
+  assert.match(passwordProblem('x'.repeat(201)), /zu lang/);
 });

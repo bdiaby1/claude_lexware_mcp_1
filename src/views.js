@@ -4,6 +4,7 @@ import {
   BEST_WINDOW, COUNTRIES, EVENT_KINDS, PHASES, PROJECT_TYPES, SEGMENTS, describeAreas, describeSize, editionLabel,
   fmtDate, fmtDateLong, fmtDateTime, fmtInput, fmtInt, fmtSize, nextStepOf, regionName,
 } from './core.js';
+import { MIN_PASSWORD } from './auth.js';
 import { areaPicker, authLayout, csrfField, errorBox, html, icon, layout, phasePill, raw } from './ui.js';
 
 const plural = (n, one, many) => `${fmtInt(n)} ${n === 1 ? one : many}`;
@@ -49,10 +50,10 @@ export function invitePage(ctx, { token, user, error = '' }) {
       <form method="post" action="/einladung/${token}" class="form">
         ${csrfField(ctx.csrf)}
         <label class="field"><span>Neues Passwort</span>
-          <input type="password" name="password" autocomplete="new-password" minlength="10" required autofocus>
-          <small>Mindestens 10 Zeichen.</small></label>
+          <input type="password" name="password" autocomplete="new-password" minlength="${MIN_PASSWORD}" required autofocus>
+          <small>Mindestens ${MIN_PASSWORD} Zeichen.</small></label>
         <label class="field"><span>Passwort wiederholen</span>
-          <input type="password" name="password2" autocomplete="new-password" minlength="10" required></label>
+          <input type="password" name="password2" autocomplete="new-password" minlength="${MIN_PASSWORD}" required></label>
         <button class="btn primary block">Passwort setzen und starten</button>
       </form>`,
   });
@@ -74,10 +75,10 @@ export function firstAdminPage(ctx, { token, form = {}, error = '' }) {
           <input type="email" name="email" value="${form.email || ''}" autocomplete="username" maxlength="160" required>
           <small>Damit melden Sie sich künftig an.</small></label>
         <label class="field"><span>Neues Passwort</span>
-          <input type="password" name="password" autocomplete="new-password" minlength="10" required>
-          <small>Mindestens 10 Zeichen.</small></label>
+          <input type="password" name="password" autocomplete="new-password" minlength="${MIN_PASSWORD}" required>
+          <small>Mindestens ${MIN_PASSWORD} Zeichen.</small></label>
         <label class="field"><span>Passwort wiederholen</span>
-          <input type="password" name="password2" autocomplete="new-password" minlength="10" required></label>
+          <input type="password" name="password2" autocomplete="new-password" minlength="${MIN_PASSWORD}" required></label>
         <button class="btn primary block">Konto anlegen und starten</button>
       </form>`,
   });
@@ -561,9 +562,9 @@ export function passwordCard(ctx, { action, error = '' }) {
       <h3>Passwort ändern</h3>
       ${errorBox(error)}
       <label class="field"><span>Aktuelles Passwort</span><input type="password" name="current" autocomplete="current-password" required></label>
-      <label class="field"><span>Neues Passwort</span><input type="password" name="password" autocomplete="new-password" minlength="10" required>
-        <small>Mindestens 10 Zeichen.</small></label>
-      <label class="field"><span>Neues Passwort wiederholen</span><input type="password" name="password2" autocomplete="new-password" minlength="10" required></label>
+      <label class="field"><span>Neues Passwort</span><input type="password" name="password" autocomplete="new-password" minlength="${MIN_PASSWORD}" required>
+        <small>Mindestens ${MIN_PASSWORD} Zeichen.</small></label>
+      <label class="field"><span>Neues Passwort wiederholen</span><input type="password" name="password2" autocomplete="new-password" minlength="${MIN_PASSWORD}" required></label>
       <div class="formfoot"><button class="btn">Passwort ändern</button></div>
     </form>`;
 }

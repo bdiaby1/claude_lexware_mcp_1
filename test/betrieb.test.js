@@ -94,7 +94,9 @@ test('Ersteinrichtung: legt genau ein Konto an und gilt danach nie wieder', asyn
 
     const zuKurz = await v.post(PATH, { ...KONTO, password: 'kurz', password2: 'kurz' });
     assert.equal(zuKurz.status, 422);
-    assert.match(zuKurz.text, /mindestens 10 Zeichen/);
+    assert.match(zuKurz.text, /mindestens 8 Zeichen/);
+    assert.match(zuKurz.text, /minlength="8"/, 'das Formular nennt dieselbe Länge wie die Prüfung');
+    assert.match(zuKurz.text, /Mindestens 8 Zeichen\./);
 
     const ungleich = await v.post(PATH, { ...KONTO, password2: 'ein-anderes-passwort-1' });
     assert.equal(ungleich.status, 422);

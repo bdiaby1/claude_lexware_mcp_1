@@ -23,7 +23,8 @@ export function cookieNames(secure) {
 }
 export const SESSION_DAYS = 14;
 export const INVITE_DAYS = 14;
-export const MIN_PASSWORD = 10;
+/** Mindestlänge für Passwörter. Die Sperre nach zu vielen Fehlversuchen schützt zusätzlich. */
+export const MIN_PASSWORD = 8;
 /** Platzhalter für ein Konto ohne nutzbares Passwort. Kein Passwort passt darauf, also meldet sich damit niemand an. */
 export const LOCKED_PASSWORD = '!';
 
