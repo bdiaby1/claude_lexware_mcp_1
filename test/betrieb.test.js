@@ -211,7 +211,7 @@ test('Beispieldaten ohne Passwort: niemand kann sich anmelden, bis die Redaktion
     assert.equal(gesetzt.status, 303);
     const ausgabe = await gast.get('/ausgabe');
     assert.equal(ausgabe.status, 200);
-    assert.match(ausgabe.text, /KW 52/);
+    assert.match(ausgabe.text, /Montag, 21\. Dezember 2026/);
     assert.match(ausgabe.text, /Logistikzentrum mit Kühlbereich/);
     assert.equal((await gast.get('/redaktion')).status, 404, 'die Redaktion bleibt für Kunden unsichtbar');
   } finally {

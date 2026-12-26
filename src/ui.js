@@ -1,7 +1,7 @@
 // Bausteine der Oberfläche: sicheres HTML, Symbole, Seitenrahmen.
 // Jede eingesetzte Variable wird automatisch maskiert. Nur raw() und html`` gelten als fertiges HTML.
 
-import { BEST_WINDOW, COUNTRIES, PHASES, REGIONS } from './core.js';
+import { BEST_WINDOW, COUNTRIES, PHASES, REGIONS, ZONES, zoneOf } from './core.js';
 
 export class Raw {
   constructor(s) {
@@ -95,6 +95,19 @@ export function phasePill(phase) {
   return html`<span class="pill phase p${phase}${BEST_WINDOW.has(phase) ? ' best' : ''}">Phase ${phase} · ${p.name}</span>`;
 }
 
+/** Zeitpunkt in Alltagssprache: früh, jetzt, spät. Für die Seiten der Kunden. */
+export function zonePill(phase) {
+  const z = zoneOf(phase);
+  return PHASES[phase] ? html`<span class="pill zone ${z}">${ZONES[z].label}</span>` : '';
+}
+
+/** Zeitpunkt für Tabellen: oben das Wort für den Vertrieb, darunter der genaue Schritt. */
+export function stageMark(phase) {
+  const p = PHASES[phase];
+  if (!p) return '';
+  return html`<span class="stagemark">${zonePill(phase)}<small>Schritt ${phase} von 4 · ${p.name}</small></span>`;
+}
+
 /** Phase als kleine Anzeige: vier Felder, gefüllt bis zur aktuellen Phase, dazu immer der Name. */
 export function phaseMark(phase) {
   const p = PHASES[phase];
@@ -119,10 +132,10 @@ export const csrfField = (token) => html`<input type="hidden" name="_csrf" value
 
 const MESSAGES = {
   gespeichert: ['ok', 'Gespeichert.'],
-  eingerichtet: ['ok', 'Ihr Radar ist eingerichtet. Hier ist die aktuelle Ausgabe.'],
+  eingerichtet: ['ok', 'Ihr Radar läuft. Hier ist Ihre Liste für diese Woche.'],
   passwort: ['ok', 'Ihr Passwort ist geändert.'],
-  wunschliste: ['ok', 'Die Wunschliste ist aktualisiert.'],
-  geleert: ['ok', 'Die Wunschliste ist geleert.'],
+  wunschliste: ['ok', 'Ihre Wunschkunden sind gespeichert.'],
+  geleert: ['ok', 'Die Liste ist geleert.'],
   zugang_aus: ['ok', 'Der Zugang ist abgeschaltet. Der alte Schlüssel gilt nicht mehr.'],
   freigegeben: ['ok', 'Freigegeben. Die Meldung erscheint in der nächsten Ausgabe.'],
   entwurf: ['ok', 'Der Entwurf ist gespeichert.'],
@@ -188,15 +201,16 @@ export function areaPicker({ name, selected = [], allowed = [] }) {
 // ---------------------------------------------------------------------------
 // Seitenrahmen: Menü links, Arbeitsfläche rechts
 
+// Wörter für Kunden: so, wie ein Vertriebsleiter sie selbst sagen würde.
 const NAV_KUNDE = [
-  ['Radar', [
-    ['/ausgabe', 'Ausgabe', 'news'],
-    ['/projekte', 'Projekte', 'list'],
-    ['/wunschliste', 'Wunschliste', 'star'],
+  ['Projekte', [
+    ['/ausgabe', 'Diese Woche', 'calendar'],
+    ['/projekte', 'Alle Projekte', 'list'],
+    ['/wunschliste', 'Wunschkunden', 'star'],
   ]],
-  ['Einrichten', [
-    ['/radar', 'Mein Radar', 'settings'],
-    ['/konnektor', 'Konnektor', 'plug'],
+  ['Einstellungen', [
+    ['/radar', 'Suchprofil', 'settings'],
+    ['/konnektor', 'KI-Assistent', 'plug'],
   ]],
 ];
 
@@ -308,7 +322,7 @@ ${body}
   </a>
   <form class="side-search" method="get" action="${admin ? '/redaktion/projekte' : '/projekte'}" role="search">
     ${icon('search', 15)}
-    <input type="search" name="q" placeholder="${admin ? 'Archiv suchen' : 'Projekte suchen'}" aria-label="${admin ? 'Archiv suchen' : 'Projekte suchen'}" data-search>
+    <input type="search" name="q" placeholder="${admin ? 'Archiv suchen' : 'Firma oder Ort'}" aria-label="${admin ? 'Archiv suchen' : 'Nach Firma oder Ort suchen'}" data-search>
     <kbd data-kbd hidden></kbd>
   </form>
   <nav class="side-nav" aria-label="Hauptmenü">
@@ -355,11 +369,11 @@ ${demoBar(ctx)}
     <div class="auth-brand"><img src="/static/img/logo-white.png" alt="LeadPioneer" width="140" height="44"></div>
     <div class="auth-claim">
       <span class="eyebrow">PROJEKTRADAR</span>
-      <h1>Jeden Montag neue Investitionsprojekte in Ihrem Gebiet.</h1>
+      <h1>Jeden Montag sehen Sie, welche Firmen in Ihrem Markt bauen.</h1>
       <ul>
-        <li>${icon('shield', 20)}<span>Jede Meldung geprüft und mit Quelle.</span></li>
-        <li>${icon('clock', 20)}<span>Sortiert nach Kaufphase, mit nächstem Schritt.</span></li>
-        <li>${icon('plug', 20)}<span>Als Mail, im Archiv und im eigenen KI-Assistenten.</span></li>
+        <li>${icon('bolt', 20)}<span>Sie sehen sofort, wo sich Ihr Anruf jetzt lohnt.</span></li>
+        <li>${icon('shield', 20)}<span>Jede Meldung ist geprüft und nennt ihre Quelle.</span></li>
+        <li>${icon('plug', 20)}<span>Als Mail, in der App und im eigenen KI-Assistenten.</span></li>
       </ul>
     </div>
     <div class="auth-foot">Projektradar von LeadPioneer</div>

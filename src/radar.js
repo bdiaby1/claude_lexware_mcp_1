@@ -2,7 +2,7 @@
 // Regel: Kunden sehen nur, was in einer abgeschlossenen Ausgabe steht und in ihrem Lizenzgebiet liegt.
 
 import {
-  EVENT_KINDS, companyKey, inLicence, isoWeek, keyMatches, matchesFilter, sizeCheck, sortStories, todayBerlin,
+  EVENT_KINDS, companyKey, inLicence, isoWeek, keyMatches, matchesFilter, sizeCheck, sortStories, todayBerlin, zoneOf,
 } from './core.js';
 
 const nowIso = () => new Date().toISOString();
@@ -176,6 +176,7 @@ export function archive(db, customer, f = {}) {
   let rows = db.all('SELECT * FROM projects WHERE first_edition_id IS NOT NULL ORDER BY updated_at DESC, id DESC');
   rows = rows.filter((p) => (f.personal === false ? inLicence(p, customer) : matchesFilter(p, customer)));
   if (f.phase) rows = rows.filter((p) => p.phase === Number(f.phase));
+  if (f.zone) rows = rows.filter((p) => zoneOf(p.phase) === f.zone);
   if (f.type) rows = rows.filter((p) => p.type === f.type);
   if (f.country) rows = rows.filter((p) => p.country === f.country);
   if (q) {

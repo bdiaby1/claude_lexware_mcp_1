@@ -5,8 +5,8 @@ import {
   clearCookie, destroySession, destroyUserSessions, hashPassword, passwordProblem, verifyPassword,
 } from './auth.js';
 import {
-  COUNTRIES, EVENT_KINDS, PHASES, PROJECT_TYPES, cleanAreas, fmtDate, nextStepOf, parseIntLoose, regionName,
-  withinLicence,
+  COUNTRIES, EVENT_KINDS, PHASES, PROJECT_TYPES, ZONES, cleanAreas, fmtDate, nextStepOf, parseIntLoose, regionName,
+  withinLicence, zoneOf,
 } from './core.js';
 import { issueToken, revokeToken } from './mcp.js';
 import {
@@ -37,7 +37,7 @@ export function parseFilterForm(body, customer, { first }) {
   if (!f.offer) error = 'Bitte sagen Sie uns in einem Satz, was Sie verkaufen.';
   else if (!f.buyers) error = 'Bitte sagen Sie uns, an wen Sie verkaufen.';
   else if (Number.isNaN(f.min_area) || Number.isNaN(f.min_invest)) error = 'Bitte geben Sie die Größe als ganze Zahl an, zum Beispiel 5.000.';
-  else if (!withinLicence(f.regions, customer.licence)) error = 'Das gewählte Gebiet liegt außerhalb Ihres Lizenzgebiets.';
+  else if (!withinLicence(f.regions, customer.licence)) error = 'Das gewählte Gebiet gehört nicht zu Ihrem Paket.';
   if (Number.isNaN(f.min_area)) f.min_area = null;
   if (Number.isNaN(f.min_invest)) f.min_invest = null;
   return { f, error };
@@ -50,13 +50,15 @@ const csvCell = (v) => {
 };
 
 export function editionCsv(items, baseUrl) {
-  const head = ['Projekt', 'Firma', 'Art', 'Branche', 'Land', 'Region', 'Ort', 'Fläche m²', 'Investition €', 'Phase',
-    'Stand', 'Datum', 'Quelle', 'Aktenzeichen', 'Link zur Quelle', 'Nächster Schritt', 'Wunschliste', 'Neu im Archiv', 'Link'];
+  // Firma und Zeitpunkt stehen vorn: danach sortiert der Vertrieb die Liste.
+  const head = ['Firma', 'Projekt', 'Zeitpunkt', 'Was ist neu', 'Datum', 'Quelle', 'Aktenzeichen', 'Link zur Quelle',
+    'Art', 'Branche', 'Land', 'Region', 'Ort', 'Fläche m²', 'Investition €', 'Schritt', 'Nächster Schritt',
+    'Wunschkunde', 'Neu entdeckt', 'Link'];
   const rows = items.map(({ project: p, events, watch, isNew }) => {
     const ev = events[0];
-    return [p.title, p.company, PROJECT_TYPES[p.type] || p.type, p.sector, COUNTRIES[p.country] || p.country,
-      regionName(p.region), p.place, p.area_m2, p.invest_eur, `${p.phase} · ${PHASES[p.phase].name}`,
-      EVENT_KINDS[ev.kind]?.label || ev.kind, fmtDate(ev.event_date), ev.source_name, ev.source_ref, ev.source_url,
+    return [p.company, p.title, ZONES[zoneOf(p.phase)].label, EVENT_KINDS[ev.kind]?.label || ev.kind, fmtDate(ev.event_date),
+      ev.source_name, ev.source_ref, ev.source_url, PROJECT_TYPES[p.type] || p.type, p.sector, COUNTRIES[p.country] || p.country,
+      regionName(p.region), p.place, p.area_m2, p.invest_eur, `${p.phase} von 4 · ${PHASES[p.phase].name}`,
       nextStepOf(p), watch ? 'ja' : '', isNew ? 'ja' : '', `${baseUrl}/projekte/${p.id}`];
   });
   return `\uFEFF${[head, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n')}\r\n`;
@@ -122,7 +124,7 @@ export function customerRoutes({ config, db, send, ctxOf }) {
     const edition = getEdition(db, Number(req.params.id) || 0);
     if (!edition) return next();
     const items = editionItems(db, edition, req.customer);
-    res.set('Content-Disposition', `attachment; filename="projektradar-kw${edition.week}-${edition.date}.csv"`);
+    res.set('Content-Disposition', `attachment; filename="projektradar-${edition.date}.csv"`);
     return res.type('text/csv; charset=utf-8').send(editionCsv(items, config.baseUrl));
   });
 
@@ -132,6 +134,7 @@ export function customerRoutes({ config, db, send, ctxOf }) {
     const one = (v) => (typeof v === 'string' ? v : '');
     const f = {
       q: one(q.q).slice(0, 120),
+      zone: ZONES[one(q.zone)] ? one(q.zone) : '',
       phase: [1, 2, 3, 4].includes(Number(q.phase)) ? Number(q.phase) : '',
       type: PROJECT_TYPES[one(q.type)] ? one(q.type) : '',
       country: COUNTRIES[one(q.country)] ? one(q.country) : '',

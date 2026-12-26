@@ -6,8 +6,8 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { newToken, sha256 } from './auth.js';
 import {
-  COUNTRIES, EVENT_KINDS, PHASES, PROJECT_TYPES, SEGMENTS, describeAreas, describeSize, editionLabel, fmtSize,
-  nextStepOf, regionName,
+  COUNTRIES, EVENT_KINDS, PHASES, PROJECT_TYPES, SEGMENTS, ZONES, describeAreas, describeSize, editionLabel, fmtSize,
+  nextStepOf, regionName, zoneOf,
 } from './core.js';
 import { archive, editionItems, getEdition, latestEdition, listEditions, parseCustomer, projectFor } from './radar.js';
 
@@ -58,6 +58,7 @@ const projectOut = (p, baseUrl) => ({
   flaeche_m2: p.area_m2 ?? undefined,
   investition_eur: p.invest_eur ?? undefined,
   groesse: fmtSize(p) || 'nicht bekannt',
+  zeitpunkt: ZONES[zoneOf(p.phase)].label,
   phase: p.phase,
   phase_name: PHASES[p.phase]?.name,
   zusammenfassung: p.summary || undefined,
@@ -87,7 +88,7 @@ function buildServer(db, customer, baseUrl) {
     filter_groesse: describeSize(customer),
     filter_projektarten: customer.types.length ? customer.types.map((t) => PROJECT_TYPES[t] || t) : 'alle',
     phasen: Object.values(PHASES).map((p) => ({ phase: p.nr, name: p.name, vertrieb: p.kurz })),
-    hinweis: 'Phase 2 und 3 gelten als bestes Fenster für die Ansprache.',
+    hinweis: 'Jedes Projekt hat einen Zeitpunkt: „Noch früh“ (Phase 1), „Jetzt ansprechen“ (Phase 2 und 3) oder „Spät dran“ (Phase 4). „Jetzt ansprechen“ ist das beste Fenster.',
     ausgaben: listEditions(db, 12).map((e) => ({ ausgabe_id: e.id, name: editionLabel(e), datum: e.date })),
   }));
 

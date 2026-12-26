@@ -109,7 +109,7 @@ test('Wunschliste: hinzufügen, Treffer oben in der Ausgabe, entfernen', async (
     const seite = (await v.get('/wunschliste')).text;
     assert.match(seite, /Werk in Bayern/);
     const ausgabe = (await v.get('/ausgabe')).text;
-    assert.match(ausgabe, /Auf Ihrer Wunschliste/);
+    assert.match(ausgabe, /Ihre Wunschkunden in dieser Woche/);
     assert.ok(ausgabe.indexOf('Werk in Bayern') < ausgabe.indexOf('Lager in Hessen'), 'der Treffer steht oben');
 
     // Ein anderer Kunde kann den Eintrag nicht löschen.
@@ -159,8 +159,8 @@ test('Excel-Liste: lesbar für Excel und ohne Formel-Falle', async () => {
     const res = await v.get(`/ausgabe/${ed.id}/export.csv`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type'), /text\/csv/);
-    assert.match(res.headers.get('content-disposition'), /projektradar-kw52-2026-12-21\.csv/);
-    assert.ok(res.text.startsWith('"Projekt";"Firma"') || res.text.startsWith('\uFEFF"Projekt";"Firma"'));
+    assert.match(res.headers.get('content-disposition'), /projektradar-2026-12-21\.csv/);
+    assert.ok(res.text.startsWith('"Firma";"Projekt";"Zeitpunkt"') || res.text.startsWith('\uFEFF"Firma";"Projekt";"Zeitpunkt"'));
     assert.match(res.text, /"'=HYPERLINK\(""http:\/\/x""\)"/);
     assert.match(res.text, /"Titel mit; Semikolon und ""Zitat"""/);
   } finally {

@@ -59,16 +59,23 @@ test('Der Weg einer Meldung: aufnehmen, prüfen, freigeben, Ausgabe, Postausgang
     assert.match(leer.location, /^\/redaktion\/ausgaben\/1\?m=ausgabe$/);
 
     const ausgabe = (await s.k.get('/ausgabe')).text;
-    assert.match(ausgabe, /Ausgabe KW 51/);
+    // Die Seite sagt, was zu tun ist. Fachwörter wie Ausgabe, KW oder Phase stehen dort nicht.
+    assert.match(ausgabe, /Montag, 14\. Dezember 2026/);
+    assert.match(ausgabe, /Diese Woche: <span class="hl">1 Firma<\/span> jetzt ansprechen/);
     assert.match(ausgabe, /Logistikzentrum, 32\.000 m²/);
-    assert.match(ausgabe, /Neu im Archiv/);
-    assert.match(ausgabe, /Phase 2 · Genehmigung/);
+    assert.match(ausgabe, /Neu entdeckt/);
+    assert.match(ausgabe, /Bauantrag gestellt/);
+    assert.match(ausgabe, /Quelle: Amtsblatt \(Test\)/);
+    assert.doesNotMatch(ausgabe, /KW 51|Phase 2|im Archiv/);
 
     // Die Mail liegt im Postausgang, versendet ist sie nicht.
     const mail = db.get('SELECT * FROM outbox');
     assert.equal(mail.recipients, 'dach@test.example');
-    assert.equal(mail.subject, 'Projektradar KW 51: 1 neues Projekt in Ihrem Gebiet');
+    assert.equal(mail.subject, 'Projektradar vom 14.12.2026: 1 Firma jetzt ansprechen');
+    assert.match(mail.html, /Diese Woche: 1 Firma jetzt ansprechen/);
+    assert.match(mail.html, /Sie sehen es zum ersten Mal\./);
     assert.match(mail.html, /Logistikzentrum, 32\.000 m²/);
+    assert.doesNotMatch(mail.html, /KW 51|Phase 2|im Archiv|Mein Radar/);
     assert.match(mail.text, /Quelle: Amtsblatt \(Test\), Az\. T-1/);
     assert.equal(mail.sent_at, null);
 
@@ -141,13 +148,19 @@ test('Ein zweites Ereignis rückt das Projekt in die nächste Phase', async () =
     assert.equal(getProject(db, p.id).phase, 3);
 
     const ausgabe = (await s.k.get('/ausgabe')).text;
-    assert.match(ausgabe, /Neuer Stand/);
-    assert.match(ausgabe, /Phase 3 · Projektteam/);
-    assert.match(ausgabe, /Die Projektverantwortlichen ansprechen/);
+    assert.doesNotMatch(ausgabe, /Neu entdeckt/, 'das Projekt ist bekannt, neu ist nur die Meldung');
+    assert.match(ausgabe, /Stelle ausgeschrieben/);
+    assert.match(ausgabe, /Jetzt ansprechen/);
     const projekt = (await s.k.get(`/projekte/${p.id}`)).text;
+    assert.match(projekt, /Schritt<\/dt><dd>3 von 4 · Projektteam/);
+    assert.match(projekt, /Die Projektverantwortlichen ansprechen/);
     assert.match(projekt, /Grundstück gekauft/);
     assert.match(projekt, /Stelle ausgeschrieben/);
-    assert.equal(db.get('SELECT subject FROM outbox WHERE edition_id = 2').subject, 'Projektradar KW 51: 1 Projekt mit neuem Stand');
+    // Die zweite Mail nennt denselben Auftrag. Sie behauptet aber nicht, das Projekt sei neu.
+    const zweite = db.get('SELECT subject, html, text FROM outbox WHERE edition_id = 2');
+    assert.equal(zweite.subject, 'Projektradar vom 14.12.2026: 1 Firma jetzt ansprechen');
+    assert.match(zweite.text, /Neu: Stelle ausgeschrieben · 12\.12\.2026/);
+    assert.doesNotMatch(zweite.html, /zum ersten Mal|Neu entdeckt/);
   } finally {
     await s.app.stop();
   }

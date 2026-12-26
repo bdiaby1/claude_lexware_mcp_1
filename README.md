@@ -16,13 +16,15 @@ Die App hat einen Bereich für Kunden und einen für die Redaktion.
 
 ## Was Kunden sehen
 
-- **Ausgabe:** die Projekte der Woche, sortiert nach Kaufphase, mit nächstem Schritt.
-- **Projekte:** das ganze Archiv mit Suche und Filtern. Jedes Projekt zeigt seinen Verlauf mit Quellen.
-- **Wunschliste:** eigene Wunschkunden. Treffer stehen in der Ausgabe ganz oben.
-- **Konnektor:** eine Adresse für den eigenen KI-Assistenten (MCP). Der Assistent liest nur.
-- **Mein Radar:** fünf Fragen legen fest, was in der Ausgabe steht.
+- **Diese Woche:** welche Firmen bauen, und bei welchen sich der Anruf jetzt lohnt. Geordnet nach früh, jetzt, spät.
+- **Alle Projekte:** jedes Projekt mit Suche. Jedes Projekt zeigt seinen Verlauf mit Quellen.
+- **Wunschkunden:** eigene Wunschkunden. Baut einer davon, steht er unter „Diese Woche“ ganz oben.
+- **KI-Assistent:** eine Adresse für den eigenen KI-Assistenten (MCP). Der Assistent liest nur.
+- **Suchprofil:** fünf Fragen legen fest, welche Projekte der Kunde jede Woche sieht.
 
 Kunden sehen nur ihr Lizenzgebiet. Sie sehen nur Meldungen aus abgeschlossenen Ausgaben.
+
+Die Idee in einem Satz: Jeden Montag zeigt der Projektradar, welche Firmen im Markt des Kunden bauen und bei welchen sich jetzt der Anruf lohnt.
 
 ## Was die Redaktion tut
 
@@ -192,7 +194,10 @@ test/                  Tests
 Der Rahmen steht in `src/ui.js`, die Stile stehen in `public/css/app.css`.
 
 - Das Menü steht links. Rechts liegt die Arbeitsfläche mit Pfadleiste. Die wichtigste Aktion der Seite sitzt oben rechts.
-- Die Ausgabe ist eine Arbeitsliste. Sie ist nach dem geordnet, was der Vertrieb tun soll. Treffer von der Wunschliste stehen oben.
+- Die Seite „Diese Woche“ sagt die Idee in dieser Reihenfolge: ein Satz, was zu tun ist. Ein Bild, warum jetzt. Dann die Firmen.
+- Kunden lesen drei Zeitpunkte: „Noch früh“, „Jetzt ansprechen“, „Spät dran“. Sie stehen in `ZONES` in `src/core.js`. Die vier Phasen sind das genaue Maß dahinter. Kunden sehen sie nur auf der Seite des Projekts.
+- Kunden lesen keine Fachwörter. „KW“, „Ausgabe“, „Archiv“, „Phase 2“ und „Filter“ stehen nur in der Redaktion. Das gilt auch für die Montags-Mail und die Excel-Liste.
+- App und Montags-Mail nennen dieselbe Zahl und denselben Satz. Beides kommt aus `weekFacts`, `weekTask` und `weekSentences` in `src/core.js`.
 - Farbe hat eine Bedeutung. Gelb heißt „jetzt handeln“. Blau ist ein Link. Grün ist erledigt. Rot ist ein Fehler.
 - Die erste Einrichtung zeigt kein Menü. Der Kunde beantwortet fünf Fragen und ist fertig.
 - Auf dem Handy fährt das Menü von links herein. Das geht auch ohne Skript.

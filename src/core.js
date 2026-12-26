@@ -2,7 +2,7 @@
 // Firmenschlüssel, Filterregeln und Formatierung. Alles hier ist rein und testbar.
 
 export const PHASES = {
-  1: { nr: 1, name: 'Absicht', kurz: 'Beobachten, Kontakt aufbauen.' },
+  1: { nr: 1, name: 'Ankündigung', kurz: 'Beobachten, Kontakt aufbauen.' },
   2: { nr: 2, name: 'Genehmigung', kurz: 'Jetzt ansprechen.' },
   3: { nr: 3, name: 'Projektteam', kurz: 'Verantwortliche ansprechen.' },
   4: { nr: 4, name: 'Vergabe und Bau', kurz: 'Angebot abgeben oder vormerken.' },
@@ -10,6 +10,29 @@ export const PHASES = {
 
 // Phasen 2 und 3 gelten als bestes Fenster für die Ansprache.
 export const BEST_WINDOW = new Set([2, 3]);
+
+/**
+ * Drei Zeitpunkte für den Vertrieb. So steht es auf den Seiten für Kunden: früh, jetzt, spät.
+ * Die vier Phasen bleiben das genaue Maß. Sie stehen auf der Seite des Projekts.
+ */
+export const ZONES = {
+  early: {
+    label: 'Noch früh',
+    hint: 'Wir behalten sie für Sie im Blick.',
+    text: 'Die Firma hat ihr Vorhaben erst angekündigt. Wir behalten es für Sie im Blick.',
+  },
+  now: {
+    label: 'Jetzt ansprechen',
+    hint: 'Ihr bestes Zeitfenster.',
+    text: 'Die Genehmigung läuft oder das Projektteam steht. Die Technik ist meist noch nicht vergeben.',
+  },
+  late: {
+    label: 'Spät dran',
+    hint: 'Jetzt zählt ein schnelles Angebot.',
+    text: 'Die Ausschreibung läuft oder der Bau hat begonnen. Jetzt zählt ein schnelles Angebot.',
+  },
+};
+export const zoneOf = (phase) => (BEST_WINDOW.has(phase) ? 'now' : phase === 1 ? 'early' : 'late');
 
 export const EVENT_KINDS = {
   investition: { label: 'Investition angekündigt', phase: 1 },
@@ -41,7 +64,7 @@ export const SEGMENTS = {
 // Vorschlag für den nächsten Schritt je Phase. Die Redaktion kann ihn je Projekt ändern.
 export const NEXT_STEP_DEFAULT = {
   1: 'Beobachten und Kontakt aufbauen. Die Entscheidung über die Technik fällt später.',
-  2: 'Jetzt ansprechen. In dieser Phase ist die Technik meist noch nicht vergeben.',
+  2: 'Jetzt ansprechen. Die Technik ist meist noch nicht vergeben.',
   3: 'Die Projektverantwortlichen ansprechen und einen Termin anbieten.',
   4: 'Angebot abgeben oder für Nachrüstung vormerken. Für neue Anbieter ist es oft spät.',
 };
@@ -162,6 +185,13 @@ export function fmtDateLong(s) {
   const [y, m, d] = String(s).slice(0, 10).split('-').map(Number);
   const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   return `${WEEKDAYS[wd]}, ${d}. ${MONTHS[m - 1]} ${y}`;
+}
+
+/** Datum in Worten, ohne Wochentag: 21. Dezember 2026. */
+export function fmtDay(s) {
+  if (!s) return '';
+  const [y, m, d] = String(s).slice(0, 10).split('-').map(Number);
+  return `${d}. ${MONTHS[m - 1]} ${y}`;
 }
 
 export function fmtDateTime(iso) {
@@ -294,4 +324,41 @@ export function sortStories(items) {
     const size = (p) => p.invest_eur ?? (p.area_m2 != null ? p.area_m2 * 1000 : 0);
     return size(y.project) - size(x.project) || x.project.id - y.project.id;
   });
+}
+
+// ---------------------------------------------------------------------------
+// Die Woche in Worten. App und Montags-Mail sagen dasselbe, deshalb steht es hier.
+
+/** Die Zahlen einer Wochenliste. `items` kommt aus `editionItems`. */
+export function weekFacts(items) {
+  const zones = { early: [], now: [], late: [] };
+  for (const i of items) zones[zoneOf(i.project.phase)].push(i);
+  const priced = items.filter((i) => i.project.invest_eur != null);
+  return {
+    total: items.length,
+    news: items.filter((i) => i.isNew).length,
+    zones,
+    // Angesprochen werden Firmen, nicht Projekte. Zwei Projekte einer Firma zählen einmal.
+    firms: new Set(zones.now.map((i) => i.project.company)).size,
+    priced: priced.length,
+    invest: priced.reduce((sum, i) => sum + i.project.invest_eur, 0),
+  };
+}
+
+/** Der Auftrag der Woche in einem Satzteil: "6 Firmen jetzt ansprechen". */
+export function weekTask(f) {
+  if (!f.total) return 'nichts Neues in Ihrem Markt';
+  if (f.firms) return `${f.firms} ${f.firms === 1 ? 'Firma' : 'Firmen'} jetzt ansprechen`;
+  return `${f.total} ${f.total === 1 ? 'Projekt' : 'Projekte'} in Ihrem Markt`;
+}
+
+/** Bis zu drei kurze Sätze dazu. */
+export function weekSentences(f) {
+  const s = [];
+  if (!f.total) return s;
+  s.push(`Bei ${f.total === 1 ? 'einem Projekt' : `${fmtInt(f.total)} Projekten`} in Ihrem Markt hat sich etwas getan.`);
+  if (f.news === f.total) s.push(f.total === 1 ? 'Sie sehen es zum ersten Mal.' : 'Sie sehen alle zum ersten Mal.');
+  else if (f.news) s.push(`${f.news === 1 ? 'Eines' : fmtInt(f.news)} davon sehen Sie zum ersten Mal.`);
+  if (f.priced) s.push(`Zusammen geht es um ${f.priced < f.total ? 'mindestens ' : ''}${fmtInvest(f.invest)}.`);
+  return s;
 }
