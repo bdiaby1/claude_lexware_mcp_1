@@ -209,10 +209,13 @@ test('Beispieldaten ohne Passwort: niemand kann sich anmelden, bis die Redaktion
     const gast = visitor(app.url);
     const gesetzt = await gast.post(link, { password: PASSWORD, password2: PASSWORD });
     assert.equal(gesetzt.status, 303);
-    const ausgabe = await gast.get('/ausgabe');
-    assert.equal(ausgabe.status, 200);
-    assert.match(ausgabe.text, /Montag, 21\. Dezember 2026/);
-    assert.match(ausgabe.text, /Logistikzentrum mit Kühlbereich/);
+    // Die alte Startseite führt weiter in den Eingang.
+    assert.equal((await gast.get('/ausgabe')).location, '/eingang');
+    const eingang = await gast.get('/eingang');
+    assert.equal(eingang.status, 200);
+    assert.match(eingang.text, /zu prüfen/);
+    assert.match(eingang.text, /Woche vom 21\.12\.2026/);
+    assert.match(eingang.text, /Logistikzentrum mit Kühlbereich/);
     assert.equal((await gast.get('/redaktion')).status, 404, 'die Redaktion bleibt für Kunden unsichtbar');
   } finally {
     await app.stop();
@@ -225,7 +228,7 @@ test('Beispieldaten mit Passwort: beide Konten zum Ausprobieren können sich anm
     const { connectorToken } = seedDemo(app.db, { baseUrl: app.config.baseUrl, passwordHash: await hashPassword(PASSWORD) });
     assert.match(connectorToken, /^pr_/);
     assert.equal(admins(app.db), 1);
-    for (const [email, ziel] of [[DEMO_ADMIN, '/redaktion'], [DEMO_KUNDE, '/ausgabe']]) {
+    for (const [email, ziel] of [[DEMO_ADMIN, '/redaktion'], [DEMO_KUNDE, '/eingang']]) {
       const v = visitor(app.url);
       assert.equal((await v.login(email)).status, 303, email);
       assert.equal((await v.get('/')).location, ziel, email);

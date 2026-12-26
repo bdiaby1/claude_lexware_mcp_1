@@ -1,9 +1,9 @@
-// Seiten für Kunden: Anmeldung, Einrichtung, Diese Woche, Alle Projekte, Projekt, Wunschkunden, KI-Assistent, Konto.
+// Seiten für Kunden: Anmeldung, Einrichtung, Eingang, Meine Projekte, Wochen, Alle Projekte, Projekt,
+// Suchprofil mit Wunschkunden, KI-Assistent, Konto.
 
 import {
-  COUNTRIES, EVENT_KINDS, PHASES, PROJECT_TYPES, SEGMENTS, ZONES, describeAreas, describeSize,
-  fmtArea, fmtDate, fmtDateLong, fmtDateTime, fmtDay, fmtInput, fmtInt, fmtInvest, fmtSize, nextStepOf, regionName,
-  weekFacts, weekSentences, weekTask,
+  COUNTRIES, EVENT_KINDS, PHASES, PROJECT_TYPES, REASONS, SEGMENTS, ZONES, assess, describeAreas, describeSize,
+  fmtArea, fmtDate, fmtDateTime, fmtDay, fmtInput, fmtInt, fmtInvest, fmtSize, nextStepOf, regionName, zoneOf,
 } from './core.js';
 import { MIN_PASSWORD } from './auth.js';
 import { areaPicker, authLayout, csrfField, errorBox, html, icon, layout, pageHead, raw, stageMark, zonePill } from './ui.js';
@@ -17,14 +17,6 @@ function sourceOf(ev) {
     return html`<a href="${ev.source_url}" target="_blank" rel="noopener noreferrer">${label || 'Quelle öffnen'}${icon('external', 13)}</a>`;
   }
   return label || 'Quelle liegt der Redaktion vor';
-}
-
-/** Quelle für Listen: nur der Name. Das Aktenzeichen steht auf der Seite des Projekts. */
-function sourceShort(ev) {
-  const label = ev.source_name || (ev.source_url ? 'Quelle öffnen' : 'Quelle liegt der Redaktion vor');
-  return ev.source_url
-    ? html`<a href="${ev.source_url}" target="_blank" rel="noopener noreferrer">${label}${icon('external', 13)}</a>`
-    : label;
 }
 
 // ---------------------------------------------------------------------------
@@ -96,7 +88,12 @@ export function firstAdminPage(ctx, { token, form = {}, error = '' }) {
 // ---------------------------------------------------------------------------
 // Einrichtung in fünf Fragen (später als "Suchprofil" zum Ändern)
 
-export function setupPage(ctx, { customer, form, error = '', first = true, watchCount = 0, extra = '' }) {
+/**
+ * Das Suchprofil. Beim ersten Mal fünf Fragen in einem Formular. Später steht die fünfte Frage,
+ * die Wunschkunden, als eigene Karte darunter: dort wird hinzugefügt und entfernt, ohne das Profil neu zu speichern.
+ * watch: { entries, hits, max }
+ */
+export function setupPage(ctx, { customer, form, error = '', first = true, watch = null, extra = '' }) {
   const f = form || {
     offer: customer.offer, buyers: customer.buyers, regions: customer.regions, types: customer.types,
     min_area: customer.min_area ?? '', min_invest: customer.min_invest ?? '', mail_enabled: customer.mail_enabled,
@@ -112,7 +109,7 @@ export function setupPage(ctx, { customer, form, error = '', first = true, watch
     title: first ? 'Fünf Fragen, dann läuft Ihr Radar' : 'Ihr Suchprofil',
     sub: first
       ? 'Sie müssen nichts einstellen. Sie sagen uns nur, was für Sie zählt. Den Rest suchen wir.'
-      : 'Diese Angaben bestimmen, welche Projekte wir Ihnen jede Woche zeigen.',
+      : 'Diese Angaben bestimmen, welche Projekte in Ihrem Eingang landen.',
     side: html`
       <div class="packbox">
         <small>Ihr Paket</small>
@@ -135,14 +132,10 @@ export function setupPage(ctx, { customer, form, error = '', first = true, watch
           <label class="field"><span>Investition ab</span>
             <div class="unit"><input type="text" inputmode="numeric" name="min_invest" value="${fmtInput(f.min_invest)}" placeholder="5.000.000"><i>€</i></div></label>
         </div>`)}
-      ${q(5, 'Ihre Wunschkunden?', first
-    ? 'Freiwillig. Eine Firma je Zeile. Baut eine davon, steht sie bei Ihnen ganz oben.'
-    : '', first ? html`
+      ${first ? q(5, 'Ihre Wunschkunden?', 'Freiwillig. Eine Firma je Zeile. Baut eine davon, liegt ihr Projekt bei Ihnen ganz oben.', html`
         <textarea name="watch" rows="4" placeholder="Muster Logistik GmbH&#10;Beispiel Maschinenbau AG" data-watch-target></textarea>
         <label class="filepick">${icon('file', 16)}<span>Liste aus Datei laden (CSV oder Text)</span>
-          <input type="file" accept=".csv,.txt,text/plain,text/csv" data-watch-file hidden></label>` : html`
-        <p class="muted">Sie haben ${plural(watchCount, 'Firma', 'Firmen')} als Wunschkunden eingetragen.
-          <a href="/wunschliste">Wunschkunden bearbeiten</a></p>`)}
+          <input type="file" accept=".csv,.txt,text/plain,text/csv" data-watch-file hidden></label>`) : ''}
       ${first ? '' : html`
       <section class="q extra">
         <div class="q-n">${icon('settings', 16)}</div>
@@ -162,128 +155,194 @@ export function setupPage(ctx, { customer, form, error = '', first = true, watch
         ${first ? html`<span class="muted">Sie können alles später ändern.</span>` : ''}
       </div>
     </form>
+    ${!first && watch ? html`
+    <section class="card setup wish" id="wunschkunden">
+      <div class="q">
+        <div class="q-n">5</div>
+        <div class="q-b">
+          <div class="cardhead">
+            <h3>Ihre Wunschkunden <span class="count">${fmtInt(watch.entries.length)} von ${fmtInt(watch.max)}</span></h3>
+            ${watch.entries.length ? html`
+            <form method="post" action="/wunschliste/leeren" data-confirm="Alle Wunschkunden entfernen?">
+              ${csrfField(ctx.csrf)}<button class="linkbtn danger">Alle entfernen</button>
+            </form>` : ''}
+          </div>
+          <p class="muted">Baut eine dieser Firmen, liegt ihr Projekt im Eingang ganz oben. Die Rechtsform ist egal: „Muster Logistik“ findet auch „Muster Logistik GmbH“.</p>
+          ${watch.entries.length ? html`
+          <ul class="watchlist">
+            ${watch.entries.map((e) => html`
+            <li><span>${e.company}</span>
+              <form method="post" action="/wunschliste/${e.id}/entfernen">${csrfField(ctx.csrf)}
+                <button class="iconbtn small" title="Entfernen" aria-label="${e.company} entfernen">${icon('x', 14)}</button></form>
+            </li>`)}
+          </ul>` : ''}
+          <form method="post" action="/wunschliste" class="wish-add">
+            ${csrfField(ctx.csrf)}
+            <label class="sr" for="wish-new">Firmen hinzufügen, eine je Zeile</label>
+            <textarea id="wish-new" name="watch" rows="3" placeholder="Muster Logistik GmbH&#10;Beispiel Maschinenbau AG" data-watch-target required></textarea>
+            <div class="formfoot">
+              <button class="btn">${icon('plus', 16)}Hinzufügen</button>
+              <label class="filepick">${icon('file', 16)}<span>Aus Datei laden</span>
+                <input type="file" accept=".csv,.txt,text/plain,text/csv" data-watch-file hidden></label>
+              ${watch.hits ? html`<a class="wish-hits" href="/projekte?watch=1&amp;all=1">${plural(watch.hits, 'Projekt', 'Projekte')} Ihrer Wunschkunden ansehen${icon('arrow', 14)}</a>` : ''}
+            </div>
+          </form>
+          <p class="hint">Lieber nichts hochladen? Dann gleicht Ihr <a href="/konnektor">KI-Assistent</a> unsere Meldungen mit Ihrem CRM ab. Ihre Kundenliste bleibt in Ihrem Haus.</p>
+        </div>
+      </div>
+    </section>` : ''}
     ${extra}`;
   return layout(ctx, { title: first ? 'Einrichtung' : 'Suchprofil', active: first ? '' : '/radar', body, width: 'mid', focus: first });
 }
 
 // ---------------------------------------------------------------------------
-// Diese Woche: wen ansprechen, und warum jetzt
+// Eingang: jedes Projekt ist eine Karte. Der Kunde prüft sie und entscheidet.
 //
-// Die Seite sagt die Idee in dieser Reihenfolge: ein Satz, was zu tun ist. Ein Bild, warum jetzt.
-// Dann die Firmen. Im Bild läuft die Zeit von links nach rechts. Die Listen stehen nach Dringlichkeit.
+// Die Karte liest sich von oben nach unten: was gebaut wird und ob der Zeitpunkt passt.
+// Dann Schritt und Ort, die Firma, die Belege. Darunter drei Ansichten und die Entscheidung.
 
-const ZONE_FLOW = ['early', 'now', 'late'];
 const ZONE_ORDER = ['now', 'early', 'late'];
-const ZONE_ICON = { early: 'eye', now: 'bolt', late: 'clock' };
-const ZONE_TONE = { early: 'blue', now: 'amber', late: 'grey' };
-const ZONE_ID = { early: 'frueh', now: 'jetzt', late: 'spaet' };
+/** Tag einer Entscheidung, in deutscher Zeit. */
+const dayOf = (iso) => fmtDateTime(iso).slice(0, 10);
 
-/** Eine Zeile der Wochenliste: wer baut was, und was ist neu. */
-function weekRow(item) {
+/** Baut eine Adresse mit Auswahl. Leere Werte fallen weg. */
+function pathWith(base, params) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== '' && v != null && v !== false) p.set(k, v === true ? '1' : v);
+  const s = p.toString();
+  return s ? `${base}?${s}` : base;
+}
+
+/** Ein Knopf, der die Entscheidung zu einem Projekt speichert. `back` ist die Seite, auf die es danach zurückgeht. */
+function decideForm(ctx, id, back, inner, cls = '') {
+  return html`<form method="post" action="/projekte/${id}/entscheidung"${cls ? raw(` class="${cls}"`) : ''}>
+          ${csrfField(ctx.csrf)}<input type="hidden" name="zurueck" value="${back}">
+          ${inner}
+        </form>`;
+}
+
+/** Der Fuß der Karte: offen, übernommen oder aussortiert. */
+function cardFoot(ctx, item, back) {
+  const { project: p, status } = item;
+  const open = html`<a class="pc-open" href="/projekte/${p.id}">${icon('external', 15)}<span>Projekt öffnen</span></a>`;
+  if (!status) {
+    return html`
+      <footer class="pc-foot">
+        ${decideForm(ctx, p.id, back, html`<button class="btn primary" name="status" value="uebernommen">${icon('check', 16)}<span>Übernehmen</span></button>
+          <button class="btn ghost" name="status" value="aussortiert">${icon('x', 15)}<span>Aussortieren</span></button>`, 'pc-act')}
+        ${open}
+      </footer>`;
+  }
+  const taken = status === 'uebernommen';
+  const why = !taken && REASONS[item.reason] ? ` · ${REASONS[item.reason]}` : '';
+  return html`
+      <footer class="pc-foot">
+        <span class="pc-state ${taken ? 'ok' : 'off'}">${icon(taken ? 'check' : 'x', 15)}${taken ? 'Übernommen' : 'Aussortiert'}${item.decidedAt ? ` am ${dayOf(item.decidedAt)}` : ''}${why}</span>
+        ${decideForm(ctx, p.id, back, html`<button class="btn ghost" name="status" value="">${icon('back', 15)}<span>Zurück in den Eingang</span></button>`, 'pc-act')}
+        ${open}
+      </footer>`;
+}
+
+/** Die Projektkarte. `item` kommt aus `workItems`. */
+function projectCard(ctx, item, { customer, back }) {
   const { project: p, events } = item;
   const ev = events[0];
-  // Steht die Fläche schon im Titel, wiederholt die Zeile darunter sie nicht.
-  const area = p.area_m2 != null && !p.title.includes(fmtArea(p.area_m2)) ? fmtArea(p.area_m2) : '';
-  const meta = [placeOf(p), area, fmtInvest(p.invest_eur)].filter(Boolean);
+  const a = assess(item, customer);
+  const sources = new Set(events.map((e) => e.source_name).filter(Boolean)).size;
+  const more = events.length - 1;
+  const t = `t${p.id}`;
   return html`
-    <article class="row">
-      <div class="row-main">
-        <div class="row-top">
-          <h3><a href="/projekte/${p.id}">${p.company}</a></h3>
-          ${item.watch ? html`<span class="tag watch">${icon('star', 12)}Wunschkunde</span>` : ''}
-          ${item.isNew ? html`<span class="tag new">Neu entdeckt</span>` : ''}
+    <article class="pc" id="p${p.id}">
+      <header class="pc-head">
+        <h2><a href="/projekte/${p.id}">${p.title}</a> <span class="pc-zone ${zoneOf(p.phase)}"><i></i>${ZONES[zoneOf(p.phase)].label}</span></h2>
+        <ul class="pc-meta">
+          <li>${icon('layers', 15)}<span>${PHASES[p.phase].name} · Schritt ${p.phase} von 4</span></li>
+          <li>${icon('pin', 15)}<span>${placeOf(p)}${COUNTRIES[p.country] && p.country !== 'DE' ? `, ${COUNTRIES[p.country]}` : ''}</span></li>
+        </ul>
+        <ul class="pc-meta">
+          <li>${icon('building', 15)}<a href="${pathWith('/projekte', { q: p.company, all: true })}" title="Alle Projekte dieser Firma">${p.company}</a>${item.watch
+    ? html`<span class="tag watch">${icon('star', 12)}Wunschkunde</span>` : ''}</li>
+        </ul>
+        <ul class="pc-meta">
+          <li>${icon('radar', 15)}<span>${plural(events.length, 'Meldung', 'Meldungen')} · ${plural(sources, 'Quelle', 'Quellen')} · Letzte Meldung am ${fmtDate(ev.event_date)}${item.isNew
+    ? html` <span class="tag new">Neu entdeckt</span>` : item.hasNews ? html` <span class="tag new">Neue Meldung</span>` : ''}</span></li>
+        </ul>
+      </header>
+      <div class="pc-body">
+        <input class="pc-r r1" type="radio" name="${t}" id="${t}a" checked>
+        <input class="pc-r r2" type="radio" name="${t}" id="${t}b">
+        <input class="pc-r r3" type="radio" name="${t}" id="${t}c">
+        <div class="pc-tabs">
+          <label class="l1" for="${t}a">${icon('bolt', 15)}<span>Auf einen Blick</span></label>
+          <label class="l2" for="${t}b">${icon('list', 15)}<span>Worum es geht</span></label>
+          <label class="l3" for="${t}c">${icon('clock', 15)}<span>Verlauf</span><b>${events.length}</b></label>
         </div>
-        <p class="row-what">${p.title}</p>
-        ${meta.length ? html`<p class="row-meta">${meta.map((m) => html`<span>${m}</span> `)}</p>` : ''}
-        ${p.next_step ? html`<p class="row-tip">${icon('arrow', 14)}<span>${p.next_step}</span></p>` : ''}
+        <dl class="pc-pane pc-facts p1">
+          <div><dt>Passt</dt><dd>${a.fit}</dd></div>
+          <div><dt>Warum jetzt</dt><dd>${a.timing}</dd></div>
+          <div><dt>Größe</dt><dd>${a.scope}</dd></div>
+          <div><dt>Quelle</dt><dd>${sourceOf(ev)}${ev.checked_at ? `, geprüft am ${dayOf(ev.checked_at)}` : ''}.${more > 0
+    ? html` <label class="lk" for="${t}c">${plural(more, 'weitere Meldung', 'weitere Meldungen')} im Verlauf</label>` : ''}</dd></div>
+        </dl>
+        <div class="pc-pane pc-text p2">
+          <p>${p.summary || 'Zu diesem Projekt gibt es noch keine Beschreibung.'}</p>
+          <p class="pc-next">${icon('arrow', 15)}<span><b>Ihr nächster Schritt:</b> ${nextStepOf(p)}</span></p>
+        </div>
+        <ol class="pc-pane pc-log p3">
+          ${events.slice(0, 5).map((e) => html`
+          <li><time>${fmtDate(e.event_date)}</time><span><b>${EVENT_KINDS[e.kind]?.label || e.kind}</b>${e.text ? html`<em>${e.text}</em>` : ''}<small>Quelle: ${sourceOf(e)}</small></span></li>`)}
+          ${events.length > 5 ? html`
+          <li class="more"><a href="/projekte/${p.id}">Alle ${fmtInt(events.length)} Meldungen ansehen</a></li>` : ''}
+        </ol>
+        ${cardFoot(ctx, item, back)}
       </div>
-      <div class="row-ev">
-        <b>${EVENT_KINDS[ev.kind]?.label || ev.kind}</b>
-        <span>${fmtDate(ev.event_date)}${events.length > 1 ? ` · und ${plural(events.length - 1, 'weitere Meldung', 'weitere Meldungen')}` : ''}</span>
-        <span>Quelle: ${sourceShort(ev)}</span>
-      </div>
-      <span class="row-go" aria-hidden="true">${icon('chevron', 16)}</span>
     </article>`;
 }
 
-export function editionPage(ctx, { edition, items, customer, editions, latest }) {
-  const facts = weekFacts(items);
-  const { total, zones, firms } = facts;
-  const wish = items.filter((i) => i.watch);
-  const week = `Woche vom ${fmtDate(edition.date)}`;
-
-  // Die Überschrift ist der Auftrag der Woche. Bei einer früheren Woche steht nur das Datum.
-  let headline = `Woche vom ${fmtDay(edition.date)}`;
-  if (latest) {
-    if (firms) headline = html`Diese Woche: <span class="hl">${plural(firms, 'Firma', 'Firmen')}</span> jetzt ansprechen`;
-    else headline = `Diese Woche: ${weekTask(facts)}`;
-  }
-  const sub = weekSentences(facts);
-  const zoneTile = (z) => {
-    const n = zones[z].length;
-    const inner = html`
-            <span class="zone-l">${icon(ZONE_ICON[z], 15)}${ZONES[z].label}</span>
-            <span class="zone-n"><b>${fmtInt(n)}</b>${n === 1 ? 'Projekt' : 'Projekte'}</span>
-            <span class="zone-t">${ZONES[z].text}</span>`;
+/**
+ * Die schmale Zeile an der Stelle, an der eben noch die Karte lag.
+ * Sie sagt, wohin das Projekt gegangen ist, und nimmt den Schritt zurück. `undo` ist der Status der Liste.
+ */
+function movedRow(ctx, item, { back, undo }) {
+  const { project: p, status } = item;
+  const undoBtn = decideForm(ctx, p.id, back, html`<button class="linkbtn" name="status" value="${undo}">Rückgängig</button>`);
+  if (status === 'uebernommen') {
     return html`
-        <li class="zone ${z}${n ? '' : ' none'}">${n ? html`<a href="#${ZONE_ID[z]}">${inner}</a>` : html`<div>${inner}</div>`}</li>`;
-  };
-  const older = editions.slice(1);
+    <div class="pc-moved ok" id="p${p.id}" role="status">
+      ${icon('check', 17)}
+      <p><b>Übernommen.</b> ${p.title} liegt jetzt unter <a href="/meine-projekte">Meine Projekte</a>.</p>
+      ${undoBtn}
+    </div>`;
+  }
+  if (status === 'aussortiert') {
+    return html`
+    <div class="pc-moved" id="p${p.id}" role="status">
+      ${icon('x', 17)}
+      <p><b>Aussortiert.</b> ${p.title}</p>
+      ${undoBtn}
+      ${REASONS[item.reason] ? html`
+      <p class="pc-why">Grund: ${REASONS[item.reason]}. Danke für die Angabe.</p>` : decideForm(ctx, p.id, back, html`<input type="hidden" name="status" value="aussortiert">
+          <span>Warum?</span>
+          ${Object.entries(REASONS).map(([k, label]) => html`<button class="chip" name="grund" value="${k}">${label}</button>`)}`, 'pc-why')}
+    </div>`;
+  }
+  return html`
+    <div class="pc-moved" id="p${p.id}" role="status">
+      ${icon('back', 17)}
+      <p><b>Zurück im Eingang.</b> ${p.title}</p>
+      ${undoBtn}
+    </div>`;
+}
 
-  const body = html`
-    ${latest ? '' : html`
-    <p class="oldnote">${icon('clock', 15)}<span>Sie sehen eine frühere Woche. Die Einteilung in früh, jetzt und spät zeigt den Stand von heute.</span><a href="/ausgabe">Zur aktuellen Woche</a></p>`}
-    <div class="wk">
-      <span class="ph-over">${latest ? `${fmtDateLong(edition.date)} · Neue Liste jeden Montag` : 'Frühere Woche'}</span>
-      <h1>${headline}</h1>
-      ${sub.length ? html`<p class="wk-sub">${sub.join(' ')}</p>` : ''}
-    </div>
-    ${wish.length ? html`
-    <div class="wishbar">
-      <b>${icon('star', 15)}Ihre Wunschkunden in dieser Woche</b>
-      ${wish.map((i) => html`<a href="/projekte/${i.project.id}" title="${i.project.title}">${i.project.company}</a>`)}
-    </div>` : ''}
-    ${total ? html`
-    <section class="when" aria-labelledby="wann">
-      <h2 id="wann">Wann lohnt sich Ihr Anruf?</h2>
-      <ol class="zones">
-        ${ZONE_FLOW.map((z, n) => html`${n ? html`
-        <li class="zone-sep" aria-hidden="true">${icon('arrow', 16)}</li>` : ''}${zoneTile(z)}`)}
-      </ol>
-    </section>` : ''}
-    <div class="cols late">
-      <div>
-        ${total ? ZONE_ORDER.map((z) => (zones[z].length ? html`
-        <section class="card work ${z}" id="${ZONE_ID[z]}">
-          <header class="grp-h">
-            <div class="grp-t">
-              <span class="chip-ic ${ZONE_TONE[z]}">${icon(ZONE_ICON[z], 15)}</span>
-              <h2>${ZONES[z].label}</h2>
-              <span class="count">${zones[z].length}</span>
-              <p>${ZONES[z].hint}</p>
-            </div>
-            <span class="grp-col">Was ist neu?</span>
-          </header>
-          ${zones[z].map(weekRow)}
-        </section>` : '')) : html`
-        <div class="card empty">
-          ${icon('check', 28)}
-          <h2>Wir haben die Quellen geprüft.</h2>
-          <p class="muted">Kein neues Projekt passt zu Ihrem Suchprofil. Die nächste Liste kommt am Montag.</p>
-          <p class="empty-act"><a class="btn primary" href="/projekte">Alle Projekte ansehen</a><a class="btn" href="/radar">Suchprofil ändern</a></p>
-        </div>`}
-      </div>
-      <aside class="aside">
-        <div class="card side">
-          <h3>Frühere Wochen</h3>
-          ${older.length ? html`
-          <ul class="edlist">
-            ${older.map((e) => html`
-              <li class="${e.id === edition.id ? 'on' : ''}">
-                <a href="/ausgabe/${e.id}"><span>Woche vom ${fmtDate(e.date)}</span><b>${plural(e.count, 'Projekt', 'Projekte')}</b></a>
-              </li>`)}
-          </ul>` : html`<p class="muted">Das ist Ihre erste Woche. Jeden Montag kommt eine neue Liste dazu.</p>`}
-        </div>
+/** Karten einer Liste. Das eben entschiedene Projekt (`moved`) bleibt als schmale Zeile an seinem Platz. */
+function cardList(ctx, items, { customer, back, undo = '', moved = 0 }) {
+  return items.map((item) => (item.project.id === moved && item.status !== undo
+    ? movedRow(ctx, item, { back, undo })
+    : projectCard(ctx, item, { customer, back })));
+}
+
+function profileCard(customer) {
+  return html`
         <div class="card side">
           <h3>Ihr Suchprofil</h3>
           <dl class="kv">
@@ -292,36 +351,195 @@ export function editionPage(ctx, { edition, items, customer, editions, latest })
             <div><dt>Größe</dt><dd>${describeSize(customer)}</dd></div>
           </dl>
           <a class="btn" href="/radar">Suchprofil ändern</a>
+        </div>`;
+}
+
+function weeksCard(editions, current = 0) {
+  return html`
+        <div class="card side">
+          <h3>Jeden Montag neu</h3>
+          ${editions.length ? html`
+          <ul class="edlist">
+            ${editions.map((e) => html`
+              <li class="${e.id === current ? 'on' : ''}">
+                <a href="/ausgabe/${e.id}"><span>Woche vom ${fmtDate(e.date)}</span><b>${plural(e.count, 'Projekt', 'Projekte')}</b></a>
+              </li>`)}
+          </ul>` : html`<p class="muted">Am Montag kommen die ersten Projekte.</p>`}
+        </div>`;
+}
+
+/**
+ * Der Eingang. `items` sind alle Projekte des Kunden aus `workItems`.
+ * f: { zeige: '' | 'aussortiert', zone, neu, wunsch }. `moved`: Nummer des eben entschiedenen Projekts.
+ */
+export function inboxPage(ctx, { items, f, customer, editions, moved = 0 }) {
+  const out = f.zeige === 'aussortiert';
+  const listStatus = out ? 'aussortiert' : '';
+  const match = (i, g) => (!g.zone || zoneOf(i.project.phase) === g.zone) && (!g.neu || i.hasNews) && (!g.wunsch || i.watch);
+  const pool = items.filter((i) => i.status === listStatus);
+  const shown = items.filter((i) => (i.status === listStatus || i.project.id === moved) && match(i, f));
+  const n = shown.filter((i) => i.status === listStatus).length;
+  const count = (g) => pool.filter((i) => match(i, { ...f, ...g })).length;
+  const here = (g = {}) => pathWith('/eingang', { zeige: f.zeige, zone: f.zone, neu: f.neu, wunsch: f.wunsch, ...g });
+  const filtered = Boolean(f.zone || f.neu || f.wunsch);
+  const discarded = items.filter((i) => i.status === 'aussortiert').length;
+  const back = here();
+
+  const chip = (label, g, on, num, ic = '') => html`
+        <a class="chip${on ? ' on' : ''}" href="${here(g)}"${on ? raw(' aria-current="true"') : ''}>${ic ? icon(ic, 14) : ''}<span>${label}</span><b>${fmtInt(num)}</b></a>`;
+
+  let empty = '';
+  if (!shown.length) {
+    if (filtered) {
+      empty = html`
+        <div class="card empty">
+          ${icon('search', 28)}
+          <h2>Kein Projekt passt zu dieser Auswahl.</h2>
+          <p class="empty-act"><a class="btn primary" href="${here({ zone: '', neu: false, wunsch: false })}">Auswahl aufheben</a></p>
+        </div>`;
+    } else if (out) {
+      empty = html`
+        <div class="card empty">
+          ${icon('x', 28)}
+          <h2>Sie haben noch nichts aussortiert.</h2>
+          <p class="muted">Was nicht zu Ihnen passt, sortieren Sie im Eingang mit einem Klick aus. Hier finden Sie es wieder.</p>
+          <p class="empty-act"><a class="btn primary" href="/eingang">Zum Eingang</a></p>
+        </div>`;
+    } else {
+      empty = html`
+        <div class="card empty">
+          ${icon('check', 28)}
+          <h2>Alles geprüft.</h2>
+          <p class="muted">Ihr Eingang ist leer. Am Montag kommen neue Projekte aus Ihrem Markt.</p>
+          <p class="empty-act"><a class="btn primary" href="/meine-projekte">Meine Projekte ansehen</a><a class="btn" href="/projekte">Alle Projekte ansehen</a></p>
+        </div>`;
+    }
+  }
+
+  const body = html`
+    <div class="cols inbox">
+      <div>
+        <div class="in-top">
+          <h1><b>${fmtInt(n)}</b>${filtered ? ` von ${fmtInt(pool.length)}` : ''} ${out ? 'aussortiert' : 'zu prüfen'}</h1>
+          ${out
+    ? html`<a class="in-link" href="/eingang">${icon('back', 14)}Zurück zum Eingang</a>`
+    : discarded ? html`<a class="in-link" href="/eingang?zeige=aussortiert">Aussortiert<b>${fmtInt(discarded)}</b></a>` : ''}
         </div>
-        <div class="card side tint">
-          <h3>${icon('plug', 16)}Im eigenen KI-Assistenten fragen</h3>
-          <p class="muted">Ihr KI-Assistent liest diese Liste. Er gleicht sie mit Ihrem CRM ab.</p>
-          <a class="btn" href="/konnektor">KI-Assistent verbinden</a>
-        </div>
+        ${pool.length ? html`
+        <nav class="chips" aria-label="Auswahl">
+          ${chip('Alle', { zone: '' }, !f.zone, count({ zone: '' }))}
+          ${ZONE_ORDER.map((z) => chip(ZONES[z].label, { zone: f.zone === z ? '' : z }, f.zone === z, count({ zone: z })))}
+          <span class="chips-sep" aria-hidden="true"></span>
+          ${chip('Neu diese Woche', { neu: !f.neu }, f.neu, count({ neu: true }), 'calendar')}
+          ${chip('Wunschkunden', { wunsch: !f.wunsch }, f.wunsch, count({ wunsch: true }), 'star')}
+        </nav>` : ''}
+        ${cardList(ctx, shown, { customer, back, undo: listStatus, moved })}
+        ${empty}
+      </div>
+      <aside class="aside">
+        ${weeksCard(editions)}
+        ${profileCard(customer)}
       </aside>
     </div>`;
   return layout(ctx, {
-    title: latest ? 'Diese Woche' : week,
-    active: '/ausgabe',
+    title: out ? 'Aussortiert' : 'Eingang',
+    active: '/eingang',
     body,
-    crumbs: latest ? undefined : [['Diese Woche', '/ausgabe'], week],
-    actions: total
-      ? html`<a class="btn primary" href="/ausgabe/${edition.id}/export.csv" title="Excel-Liste laden">${icon('download', 16)}<span>Excel-Liste laden</span></a>`
+    crumbs: out ? [['Eingang', '/eingang'], 'Aussortiert'] : undefined,
+    actions: n
+      ? html`<a class="btn" href="${pathWith('/eingang/export.csv', { zeige: f.zeige, zone: f.zone, neu: f.neu, wunsch: f.wunsch })}" title="Diese Liste als Excel-Datei laden">${icon('download', 16)}<span>Excel-Liste laden</span></a>`
+      : '',
+  });
+}
+
+/** Meine Projekte: was der Kunde übernommen hat. */
+export function minePage(ctx, { items, customer, moved = 0 }) {
+  const shown = items.filter((i) => i.status === 'uebernommen' || i.project.id === moved);
+  const n = shown.filter((i) => i.status === 'uebernommen').length;
+  const news = shown.filter((i) => i.status === 'uebernommen' && i.hasNews).length;
+  const body = html`
+    <div class="cols inbox">
+      <div>
+        <div class="in-top">
+          <h1><b>${fmtInt(n)}</b> übernommen</h1>
+          ${news ? html`<span class="in-note">${icon('bolt', 14)}${plural(news, 'Projekt', 'Projekte')} mit neuer Meldung in dieser Woche</span>` : ''}
+        </div>
+        ${cardList(ctx, shown, { customer, back: '/meine-projekte', undo: 'uebernommen', moved })}
+        ${shown.length ? '' : html`
+        <div class="card empty">
+          ${icon('check', 28)}
+          <h2>Sie haben noch kein Projekt übernommen.</h2>
+          <p class="muted">Im Eingang entscheiden Sie mit einem Klick. Was Sie übernehmen, liegt hier. Kommt eine neue Meldung dazu, sehen Sie es sofort.</p>
+          <p class="empty-act"><a class="btn primary" href="/eingang">Zum Eingang</a></p>
+        </div>`}
+      </div>
+      <aside class="aside">
+        <div class="card side tint">
+          <h3>${icon('plug', 16)}Weiter in Ihr CRM</h3>
+          <p class="muted">Laden Sie die Liste als Excel-Datei. Oder fragen Sie Ihren KI-Assistenten nach diesen Projekten.</p>
+          <a class="btn" href="/konnektor">KI-Assistent verbinden</a>
+        </div>
+        ${profileCard(customer)}
+      </aside>
+    </div>`;
+  return layout(ctx, {
+    title: 'Meine Projekte',
+    active: '/meine-projekte',
+    body,
+    actions: n
+      ? html`<a class="btn primary" href="/meine-projekte/export.csv" title="Meine Projekte als Excel-Datei laden">${icon('download', 16)}<span>Excel-Liste laden</span></a>`
+      : '',
+  });
+}
+
+/** Eine Woche: die Projekte, zu denen an diesem Montag eine Meldung kam. */
+export function weekPage(ctx, { edition, items, customer, editions, latest }) {
+  const week = `Woche vom ${fmtDate(edition.date)}`;
+  const back = `/ausgabe/${edition.id}`;
+  const body = html`
+    <div class="cols inbox">
+      <div>
+        <div class="in-top">
+          <h1><b>${fmtInt(items.length)}</b> ${items.length === 1 ? 'Projekt' : 'Projekte'} in der Woche vom ${fmtDay(edition.date)}</h1>
+          <a class="in-link" href="/eingang">${icon('back', 14)}Zum Eingang</a>
+        </div>
+        ${latest ? '' : html`
+        <p class="oldnote">${icon('clock', 15)}<span>Sie sehen eine frühere Woche. Jede Karte zeigt den Stand von heute.</span></p>`}
+        ${cardList(ctx, items, { customer, back })}
+        ${items.length ? '' : html`
+        <div class="card empty">
+          ${icon('check', 28)}
+          <h2>In dieser Woche passte kein Projekt zu Ihrem Suchprofil.</h2>
+          <p class="empty-act"><a class="btn primary" href="/eingang">Zum Eingang</a><a class="btn" href="/radar">Suchprofil ändern</a></p>
+        </div>`}
+      </div>
+      <aside class="aside">
+        ${weeksCard(editions, edition.id)}
+        ${profileCard(customer)}
+      </aside>
+    </div>`;
+  return layout(ctx, {
+    title: week,
+    active: '/eingang',
+    body,
+    crumbs: [['Eingang', '/eingang'], week],
+    actions: items.length
+      ? html`<a class="btn" href="/ausgabe/${edition.id}/export.csv" title="Diese Woche als Excel-Datei laden">${icon('download', 16)}<span>Excel-Liste laden</span></a>`
       : '',
   });
 }
 
 export function noEditionPage(ctx) {
   return layout(ctx, {
-    title: 'Diese Woche',
-    active: '/ausgabe',
+    title: 'Eingang',
+    active: '/eingang',
     width: 'mid',
     body: html`
       <div class="card empty">
         ${icon('clock', 28)}
-        <h2>Ihre erste Liste kommt am Montag.</h2>
-        <p class="muted">Ihr Radar läuft. Am Montag stehen hier die Projekte aus Ihrem Markt. Bis dahin lohnen sich zwei Schritte.</p>
-        <p class="empty-act"><a class="btn primary" href="/wunschliste">Wunschkunden eintragen</a><a class="btn" href="/projekte">Alle Projekte ansehen</a></p>
+        <h2>Ihre ersten Projekte kommen am Montag.</h2>
+        <p class="muted">Ihr Radar läuft. Am Montag liegen hier die Projekte aus Ihrem Markt. Bis dahin lohnen sich zwei Schritte.</p>
+        <p class="empty-act"><a class="btn primary" href="/radar#wunschkunden">Wunschkunden eintragen</a><a class="btn" href="/projekte">Alle Projekte ansehen</a></p>
       </div>`,
   });
 }
@@ -367,9 +585,10 @@ export function archivePage(ctx, { result, f, customer }) {
       </form>
       ${items.length ? html`
       <div class="tr th"><span>Firma und Projekt</span><span class="c-ort">Ort</span><span>Größe</span><span>Letzte Meldung</span><span>Zeitpunkt</span></div>
-      ${items.map(({ project: p, last, watch }) => html`
+      ${items.map(({ project: p, last, watch, status }) => html`
         <a class="tr" href="/projekte/${p.id}">
-          <span class="c-main"><b>${watch ? icon('star', 13) : ''}${p.company}</b><small>${p.title}<span class="c-place"> · ${placeOf(p)}</span></small></span>
+          <span class="c-main"><b>${watch ? icon('star', 13) : ''}${p.company}${status
+    ? html`<span class="tag ${status === 'uebernommen' ? 'ok' : 'upd'}">${status === 'uebernommen' ? 'Übernommen' : 'Aussortiert'}</span>` : ''}</b><small>${p.title}<span class="c-place"> · ${placeOf(p)}</span></small></span>
           <span class="c-ort" data-l="Ort">${placeOf(p)}</span>
           <span data-l="Größe">${fmtSize(p) || 'nicht bekannt'}</span>
           <span data-l="Meldung">${last ? html`${EVENT_KINDS[last.kind]?.label || last.kind}<small>${fmtDate(last.event_date)}</small>` : ''}</span>
@@ -396,9 +615,19 @@ export function archivePage(ctx, { result, f, customer }) {
 // Projekt
 
 export function projectPage(ctx, { data }) {
-  const { project: p, events, watch, inFilter } = data;
+  const { project: p, events, watch, inFilter, status } = data;
   const firstInPhase = {};
   for (const ev of [...events].reverse()) if (!firstInPhase[ev.phase]) firstInPhase[ev.phase] = ev.event_date;
+  const back = `/projekte/${p.id}`;
+  const taken = status === 'uebernommen';
+  const decision = status
+    ? html`
+        <span class="pc-state ${taken ? 'ok' : 'off'}">${icon(taken ? 'check' : 'x', 15)}${taken ? 'Übernommen' : 'Aussortiert'}${data.decidedAt ? ` am ${dayOf(data.decidedAt)}` : ''}${!taken && REASONS[data.reason] ? ` · ${REASONS[data.reason]}` : ''}</span>
+        ${decideForm(ctx, p.id, back, html`<button class="btn" name="status" value="">${icon('back', 15)}<span>Zurück in den Eingang</span></button>`, 'pc-act')}`
+    : decideForm(ctx, p.id, back, html`<button class="btn primary" name="status" value="uebernommen">${icon('check', 16)}<span>Übernehmen</span></button>
+          <button class="btn" name="status" value="aussortiert">${icon('x', 15)}<span>Aussortieren</span></button>`, 'pc-act');
+  // Der Pfad oben zeigt, wo das Projekt gerade liegt.
+  const home = taken ? ['Meine Projekte', '/meine-projekte'] : !status && inFilter ? ['Eingang', '/eingang'] : ['Alle Projekte', '/projekte'];
   const body = html`
     <div class="phead">
       <div>
@@ -411,7 +640,7 @@ export function projectPage(ctx, { data }) {
           ${inFilter ? '' : html`<span class="tag upd">Außerhalb Ihres Suchprofils</span>`}
         </div>` : ''}
       </div>
-      <div class="phead-r">${zonePill(p.phase)}</div>
+      <div class="phead-r">${zonePill(p.phase)}<div class="pdecide">${decision}</div></div>
     </div>
     <ol class="stepper">
       ${[1, 2, 3, 4].map((n) => html`
@@ -455,68 +684,7 @@ export function projectPage(ctx, { data }) {
         </div>
       </aside>
     </div>`;
-  return layout(ctx, { title: p.title, active: '/projekte', body, crumbs: [['Alle Projekte', '/projekte'], p.title] });
-}
-
-// ---------------------------------------------------------------------------
-// Wunschkunden
-
-export function watchPage(ctx, { entries, hits, max }) {
-  const body = html`
-    ${pageHead({
-    title: html`Ihre Wunschkunden <span class="count">${entries.length} von ${fmtInt(max)}</span>`,
-    sub: 'Baut eine dieser Firmen, steht sie unter „Diese Woche“ ganz oben.',
-  })}
-    <div class="cols even">
-      <div>
-        <form method="post" action="/wunschliste" class="card pad">
-          ${csrfField(ctx.csrf)}
-          <h3>Firmen hinzufügen</h3>
-          <p class="muted">Eine Firma je Zeile. Die Rechtsform ist egal: „Muster Logistik“ findet auch „Muster Logistik GmbH“.</p>
-          <textarea name="watch" rows="7" placeholder="Muster Logistik GmbH&#10;Beispiel Maschinenbau AG" data-watch-target required></textarea>
-          <div class="formfoot">
-            <button class="btn primary">${icon('plus', 16)}Hinzufügen</button>
-            <label class="filepick">${icon('file', 16)}<span>Aus Datei laden</span>
-              <input type="file" accept=".csv,.txt,text/plain,text/csv" data-watch-file hidden></label>
-          </div>
-        </form>
-        <div class="card pad tint">
-          <h3>${icon('lock', 17)}Lieber nichts hochladen?</h3>
-          <p class="muted">Dann verbinden Sie Ihren KI-Assistenten. Er gleicht unsere Meldungen mit Ihrem CRM ab. Ihre Kundenliste bleibt in Ihrem Haus.</p>
-          <a class="btn" href="/konnektor">${icon('plug', 16)}KI-Assistent verbinden</a>
-        </div>
-      </div>
-      <div>
-        <div class="card pad">
-          <h3>Projekte Ihrer Wunschkunden</h3>
-          ${hits.length ? html`
-            <ul class="hitlist">
-              ${hits.map((p) => html`
-                <li><a href="/projekte/${p.id}"><span><b>${p.company}</b><small>${p.title} · ${placeOf(p)}</small></span>${zonePill(p.phase)}</a></li>`)}
-            </ul>` : html`<p class="muted">${entries.length
-    ? 'Noch kein Projekt einer Firma von Ihrer Liste. Sobald eine baut, steht sie hier und unter „Diese Woche“ ganz oben.'
-    : 'Tragen Sie links Ihre ersten Firmen ein. Dann zeigen wir hier jedes Projekt, das zu ihnen gehört.'}</p>`}
-        </div>
-        <div class="card pad">
-          <div class="cardhead">
-            <h3>Ihre Liste</h3>
-            ${entries.length ? html`
-              <form method="post" action="/wunschliste/leeren" data-confirm="Alle Wunschkunden entfernen?">
-                ${csrfField(ctx.csrf)}<button class="linkbtn danger">Alle entfernen</button>
-              </form>` : ''}
-          </div>
-          ${entries.length ? html`
-            <ul class="watchlist">
-              ${entries.map((e) => html`
-                <li><span>${e.company}</span>
-                  <form method="post" action="/wunschliste/${e.id}/entfernen">${csrfField(ctx.csrf)}
-                    <button class="iconbtn small" title="Entfernen" aria-label="${e.company} entfernen">${icon('x', 14)}</button></form>
-                </li>`)}
-            </ul>` : html`<p class="muted">Ihre Liste ist noch leer.</p>`}
-        </div>
-      </div>
-    </div>`;
-  return layout(ctx, { title: 'Wunschkunden', active: '/wunschliste', body });
+  return layout(ctx, { title: p.title, active: home[1], body, crumbs: [home, p.title] });
 }
 
 // ---------------------------------------------------------------------------
@@ -545,7 +713,7 @@ export function connectorPage(ctx, { customer, newUrl = '' }) {
           <ol class="steps">
             <li><span>1</span><div><b>Adresse erzeugen</b><p>Ein Klick auf den Knopf rechts.</p></div></li>
             <li><span>2</span><div><b>Im Assistenten eintragen</b><p>Fügen Sie die Adresse in Claude oder ChatGPT als eigenen Konnektor (MCP) hinzu. Sie finden das in den Einstellungen für Konnektoren.</p></div></li>
-            <li><span>3</span><div><b>Fragen stellen</b><p>Der Assistent liest ab jetzt Ihre Liste der Woche und alle Projekte.</p></div></li>
+            <li><span>3</span><div><b>Fragen stellen</b><p>Der Assistent liest ab jetzt Ihren Eingang, Ihre Projekte und jede Woche.</p></div></li>
           </ol>
         </div>
         <div class="card pad">
@@ -553,6 +721,7 @@ export function connectorPage(ctx, { customer, newUrl = '' }) {
           <ul class="prompts">
             <li>Welche neuen Projekte gibt es diese Woche in meinem Gebiet?</li>
             <li>Welche davon passen zu meinen offenen Angeboten im CRM?</li>
+            <li>Was gibt es Neues bei den Projekten, die ich übernommen habe?</li>
             <li>Welche Projekte in Hessen sollte ich jetzt ansprechen?</li>
             <li>Fass den Verlauf von Projekt 12 zusammen und nenne die Quellen.</li>
           </ul>
@@ -583,6 +752,7 @@ export function connectorPage(ctx, { customer, newUrl = '' }) {
         <div class="card pad tint">
           <h3>Was der Assistent lesen kann</h3>
           <ul class="ticks">
+            <li>${icon('check', 15)}Ihren Eingang und Ihre übernommenen Projekte</li>
             <li>${icon('check', 15)}Diese Woche und frühere Wochen</li>
             <li>${icon('check', 15)}Alle Projekte in Ihrem Gebiet</li>
             <li>${icon('check', 15)}Verlauf und Quellen je Projekt</li>

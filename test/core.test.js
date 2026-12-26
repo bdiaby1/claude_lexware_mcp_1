@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  areaCovers, cleanAreas, companyKey, fmtArea, fmtInput, fmtInvest, isValidDate, isoWeek, keyMatches, matchesFilter,
+  areaCovers, assess, cleanAreas, companyKey, fmtArea, fmtInput, fmtInvest, isValidDate, isoWeek, keyMatches, matchesFilter,
   nextStepOf, parseIntLoose, sizeCheck, sortStories, withinLicence,
 } from '../src/core.js';
 import { html, raw } from '../src/ui.js';
@@ -97,4 +97,30 @@ test('HTML-Bausteine maskieren jede eingesetzte Variable', () => {
   assert.equal(String(html`<a title="${'" onmouseover="x'}">`), '<a title="&quot; onmouseover=&quot;x">');
   assert.equal(String(html`${[html`<i>${'<'}</i>`, raw('<u></u>')]}`), '<i>&lt;</i><u></u>');
   assert.equal(String(html`${null}${false}${undefined}${0}`), '0');
+});
+
+test('Einschätzung auf der Karte: vier kurze Antworten aus geprüften Angaben', () => {
+  const kunde = { min_area: 5000, min_invest: 5000000 };
+  const ev = { kind: 'baugenehmigung', event_date: '2026-12-16' };
+  const projekt = { type: 'lager', region: 'DE-HE', phase: 2, area_m2: 32000, invest_eur: 45000000, sector: 'Handel' };
+  const karte = (over = {}, item = {}, c = kunde) => assess({ project: { ...projekt, ...over }, events: [ev], inFilter: true, ...item }, c);
+
+  const a = karte({}, { watch: true });
+  assert.equal(a.fit, 'Neues Lager in Hessen. 32.000 m² liegen über Ihrer Schwelle von 5.000 m². Die Firma ist Ihr Wunschkunde.');
+  assert.equal(a.timing, 'Baugenehmigung erteilt am 16.12.2026. Die Genehmigung läuft. Die Technik ist meist noch nicht vergeben.');
+  assert.equal(a.scope, '32.000 m² Fläche, 45 Mio. € Investition. Branche: Handel.');
+
+  // Genau auf der Schwelle ist nicht "über" der Schwelle.
+  assert.equal(karte({ area_m2: 5000 }).fit, 'Neues Lager in Hessen. 5.000 m² erreichen genau Ihre Schwelle.');
+  // Reicht die Fläche nicht, zählt die Investition.
+  assert.equal(karte({ area_m2: 3000 }).fit, 'Neues Lager in Hessen. 45 Mio. € liegen über Ihrer Schwelle von 5 Mio. €.');
+  // Unbekannte Größe wird gesagt und nicht geraten.
+  const leer = karte({ area_m2: null, invest_eur: null, sector: '' }, { sizeUnknown: true });
+  assert.equal(leer.fit, 'Neues Lager in Hessen. Die Größe ist noch nicht bekannt.');
+  assert.equal(leer.scope, 'Fläche und Investition sind noch nicht bekannt.');
+  // Ohne Schwellen steht nur, was es ist und wo.
+  assert.equal(karte({}, {}, { min_area: null, min_invest: null }).fit, 'Neues Lager in Hessen.');
+  // Ein übernommenes Projekt kann später außerhalb des Suchprofils liegen.
+  assert.equal(karte({}, { inFilter: false }).fit, 'Neues Lager in Hessen. Es liegt außerhalb Ihres Suchprofils.');
+  assert.match(karte({ phase: 4 }).timing, /Jetzt zählt ein schnelles Angebot\.$/);
 });

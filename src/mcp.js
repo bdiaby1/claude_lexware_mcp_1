@@ -1,4 +1,4 @@
-// Konnektor (MCP): der Assistent des Kunden liest Ausgabe und Archiv.
+// Konnektor (MCP): der Assistent des Kunden liest Ausgabe, Archiv und die Entscheidungen des Kunden.
 // Jede Anfrage trägt den persönlichen Schlüssel des Kunden. Der Server liest nur und merkt sich keine Sitzung.
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -6,10 +6,12 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { newToken, sha256 } from './auth.js';
 import {
-  COUNTRIES, EVENT_KINDS, PHASES, PROJECT_TYPES, SEGMENTS, ZONES, describeAreas, describeSize, editionLabel, fmtSize,
+  COUNTRIES, EVENT_KINDS, PHASES, PROJECT_TYPES, REASONS, SEGMENTS, ZONES, describeAreas, describeSize, editionLabel, fmtSize,
   nextStepOf, regionName, zoneOf,
 } from './core.js';
-import { archive, editionItems, getEdition, latestEdition, listEditions, parseCustomer, projectFor } from './radar.js';
+import {
+  archive, editionItems, getEdition, latestEdition, listEditions, parseCustomer, projectFor, workItems,
+} from './radar.js';
 
 export const TOKEN_PREFIX = 'pr_';
 
@@ -65,6 +67,9 @@ const projectOut = (p, baseUrl) => ({
   naechster_schritt: nextStepOf(p) || undefined,
   link: `${baseUrl}/projekte/${p.id}`,
 });
+
+/** Die Entscheidung des Kunden in Worten. Ohne Entscheidung liegt das Projekt im Eingang. */
+const decisionOut = (status) => ({ uebernommen: 'übernommen', aussortiert: 'aussortiert' }[status] || 'offen');
 
 const asText = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] });
 const asError = (message) => ({ content: [{ type: 'text', text: message }], isError: true });
@@ -140,7 +145,37 @@ function buildServer(db, customer, baseUrl) {
       projekte: result.items.map((i) => ({
         ...projectOut(i.project, baseUrl),
         auf_wunschliste: i.watch,
+        entscheidung: decisionOut(i.status),
         letzter_stand: i.last ? eventOut(i.last) : undefined,
+      })),
+    });
+  });
+
+  server.registerTool('meine_projekte', {
+    title: 'Meine Projekte',
+    description: 'Liefert die Projekte, die dieser Kunde in der App übernommen hat, mit letztem Stand und Quelle. '
+      + 'Mit liste = "eingang" kommen die Projekte, die noch zu prüfen sind. Mit "aussortiert" die abgelehnten, samt Grund.',
+    inputSchema: {
+      liste: z.enum(['uebernommen', 'eingang', 'aussortiert']).optional().describe('Standard: uebernommen'),
+      limit: z.number().int().min(1).max(50).optional().describe('Höchstzahl, Standard 20'),
+    },
+    annotations: readOnly,
+  }, async (a) => {
+    const liste = a.liste || 'uebernommen';
+    const all = workItems(db, customer).filter((i) => i.status === (liste === 'eingang' ? '' : liste));
+    const items = all.slice(0, a.limit || 20);
+    return asText({
+      liste,
+      anzahl_gesamt: all.length,
+      gezeigt: items.length,
+      projekte: items.map((i) => ({
+        ...projectOut(i.project, baseUrl),
+        entscheidung: decisionOut(i.status),
+        entschieden_am: i.decidedAt || undefined,
+        grund: REASONS[i.reason] || undefined,
+        auf_wunschliste: i.watch,
+        neue_meldung_diese_woche: i.hasNews,
+        letzter_stand: eventOut(i.events[0]),
       })),
     });
   });
@@ -157,6 +192,7 @@ function buildServer(db, customer, baseUrl) {
       ...projectOut(data.project, baseUrl),
       auf_wunschliste: data.watch,
       passt_zum_filter: data.inFilter,
+      entscheidung: decisionOut(data.status),
       verlauf: data.events.map(eventOut),
     });
   });

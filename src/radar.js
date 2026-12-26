@@ -2,7 +2,7 @@
 // Regel: Kunden sehen nur, was in einer abgeschlossenen Ausgabe steht und in ihrem Lizenzgebiet liegt.
 
 import {
-  EVENT_KINDS, companyKey, inLicence, isoWeek, keyMatches, matchesFilter, sizeCheck, sortStories, todayBerlin, zoneOf,
+  EVENT_KINDS, REASONS, companyKey, inLicence, isoWeek, keyMatches, matchesFilter, sizeCheck, sortStories, todayBerlin, zoneOf,
 } from './core.js';
 
 const nowIso = () => new Date().toISOString();
@@ -182,7 +182,8 @@ export function archive(db, customer, f = {}) {
   if (q) {
     rows = rows.filter((p) => [p.title, p.company, p.place, p.sector, p.summary].join(' ').toLowerCase().includes(q));
   }
-  let items = rows.map((project) => ({ project, watch: onWatch(project, keys) }));
+  const decided = decisionsOf(db, customer.id);
+  let items = rows.map((project) => ({ project, watch: onWatch(project, keys), status: decided.get(project.id)?.status || '' }));
   if (f.watch) items = items.filter((i) => i.watch);
   const total = items.length;
   const limit = Math.min(Math.max(Number(f.limit) || 50, 1), 200);
@@ -203,11 +204,102 @@ export function projectFor(db, customer, id) {
   const project = db.get('SELECT * FROM projects WHERE id = ? AND first_edition_id IS NOT NULL', id);
   if (!project || !inLicence(project, customer)) return null;
   const events = publishedEvents(db, 'project_id = ?', project.id);
+  const latest = latestEdition(db);
   return {
     project,
     events,
     watch: onWatch(project, watchKeys(db, customer.id)),
     inFilter: matchesFilter(project, customer),
+    isNew: Boolean(latest) && project.first_edition_id === latest.id,
+    hasNews: Boolean(latest) && events.some((e) => e.edition_id === latest.id),
+    sizeUnknown: sizeCheck(project, customer).unknown,
+    ...decisionState(db, customer.id, project.id),
+  };
+}
+
+function decisionState(db, customerId, projectId) {
+  const d = db.get('SELECT status, reason, decided_at FROM decisions WHERE customer_id = ? AND project_id = ?', customerId, projectId);
+  return { status: d?.status || '', reason: d?.reason || '', decidedAt: d?.decided_at || '' };
+}
+
+// ---------------------------------------------------------------------------
+// Eingang: der Kunde prüft jedes Projekt und entscheidet
+
+export const DECISIONS = { uebernommen: 'Übernommen', aussortiert: 'Aussortiert' };
+
+/** Entscheidungen eines Kunden: Projekt-Nummer -> { status, reason, decided_at }. */
+export function decisionsOf(db, customerId) {
+  const map = new Map();
+  for (const row of db.all('SELECT project_id, status, reason, decided_at FROM decisions WHERE customer_id = ?', customerId)) {
+    map.set(row.project_id, row);
+  }
+  return map;
+}
+
+/**
+ * Speichert die Entscheidung. Ein leerer Status nimmt sie zurück: das Projekt liegt wieder im Eingang.
+ * Einen Grund gibt es nur beim Aussortieren. Außerhalb der Lizenz oder unveröffentlicht: false. Dann ändert sich nichts.
+ */
+export function decide(db, customer, projectId, status, { userId = null, reason = '' } = {}) {
+  if (status && !DECISIONS[status]) return false;
+  const project = db.get('SELECT * FROM projects WHERE id = ? AND first_edition_id IS NOT NULL', projectId);
+  if (!project || !inLicence(project, customer)) return false;
+  if (!status) {
+    db.run('DELETE FROM decisions WHERE customer_id = ? AND project_id = ?', customer.id, project.id);
+    return true;
+  }
+  const why = status === 'aussortiert' && REASONS[reason] ? reason : '';
+  db.run(
+    `INSERT INTO decisions (customer_id, project_id, status, reason, user_id, decided_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (customer_id, project_id) DO UPDATE SET
+        status = excluded.status, reason = excluded.reason, user_id = excluded.user_id, decided_at = excluded.decided_at`,
+    customer.id, project.id, status, why, userId, nowIso(),
+  );
+  return true;
+}
+
+/**
+ * Alle Projekte eines Kunden als Karten: mit ganzem Verlauf, Wunschliste und Entscheidung.
+ * Dabei ist, was zum Suchprofil passt. Ein entschiedenes Projekt bleibt, auch wenn das Profil sich ändert.
+ */
+export function workItems(db, customer) {
+  const latest = latestEdition(db);
+  const keys = watchKeys(db, customer.id);
+  const decided = decisionsOf(db, customer.id);
+  const byProject = new Map();
+  for (const ev of publishedEvents(db, '1 = 1')) {
+    if (!byProject.has(ev.project_id)) byProject.set(ev.project_id, []);
+    byProject.get(ev.project_id).push(ev);
+  }
+  const items = [];
+  for (const project of db.all('SELECT * FROM projects WHERE first_edition_id IS NOT NULL')) {
+    const events = byProject.get(project.id);
+    if (!events || !inLicence(project, customer)) continue;
+    const d = decided.get(project.id);
+    const inFilter = matchesFilter(project, customer);
+    if (!inFilter && !d) continue;
+    items.push({
+      project,
+      events,
+      watch: onWatch(project, keys),
+      inFilter,
+      isNew: Boolean(latest) && project.first_edition_id === latest.id,
+      hasNews: Boolean(latest) && events.some((e) => e.edition_id === latest.id),
+      sizeUnknown: sizeCheck(project, customer).unknown,
+      status: d?.status || '',
+      reason: d?.reason || '',
+      decidedAt: d?.decided_at || '',
+    });
+  }
+  return sortStories(items);
+}
+
+/** Zähler für das Menü: was noch zu prüfen ist und was übernommen wurde. */
+export function navCounts(db, customer) {
+  const items = workItems(db, customer);
+  return {
+    open: items.filter((i) => !i.status).length,
+    taken: items.filter((i) => i.status === 'uebernommen').length,
   };
 }
 

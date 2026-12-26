@@ -51,22 +51,32 @@ test('Der Weg einer Meldung: aufnehmen, prüfen, freigeben, Ausgabe, Postausgang
     assert.equal(projekt.first_edition_id, null);
 
     // Freigegeben heißt noch nicht veröffentlicht.
-    assert.doesNotMatch((await s.k.get('/ausgabe')).text, /Logistikzentrum/);
+    assert.doesNotMatch((await s.k.get('/eingang')).text, /Logistikzentrum/);
     assert.equal((await s.k.get(`/projekte/${projekt.id}`)).status, 404);
 
     const leer = await s.red.post('/redaktion/ausgaben', { date: '2026-12-14' }, { from: '/redaktion/ausgaben' });
     assert.equal(leer.status, 303);
     assert.match(leer.location, /^\/redaktion\/ausgaben\/1\?m=ausgabe$/);
 
-    const ausgabe = (await s.k.get('/ausgabe')).text;
-    // Die Seite sagt, was zu tun ist. Fachwörter wie Ausgabe, KW oder Phase stehen dort nicht.
-    assert.match(ausgabe, /Montag, 14\. Dezember 2026/);
-    assert.match(ausgabe, /Diese Woche: <span class="hl">1 Firma<\/span> jetzt ansprechen/);
-    assert.match(ausgabe, /Logistikzentrum, 32\.000 m²/);
-    assert.match(ausgabe, /Neu entdeckt/);
-    assert.match(ausgabe, /Bauantrag gestellt/);
-    assert.match(ausgabe, /Quelle: Amtsblatt \(Test\)/);
-    assert.doesNotMatch(ausgabe, /KW 51|Phase 2|im Archiv/);
+    const eingang = (await s.k.get('/eingang')).text;
+    // Der Eingang ist ein Arbeitsplatz: je Projekt eine Karte und eine Entscheidung.
+    // Fachwörter wie Ausgabe, KW oder Phase stehen dort nicht.
+    assert.match(eingang, /<b>1<\/b> zu prüfen/);
+    assert.match(eingang, /Logistikzentrum, 32\.000 m²/);
+    assert.match(eingang, /Jetzt ansprechen/);
+    assert.match(eingang, /Genehmigung · Schritt 2 von 4/);
+    assert.match(eingang, /1 Meldung · 1 Quelle · Letzte Meldung am 10\.12\.2026/);
+    assert.match(eingang, /Neu entdeckt/);
+    // Vier kurze Zeilen. Sie stehen aus geprüften Angaben und dem Suchprofil, kein Sprachmodell schreibt sie.
+    assert.match(eingang, /<dt>Passt<\/dt><dd>Neues Lager in Hessen\./);
+    assert.match(eingang, /<dt>Warum jetzt<\/dt><dd>Bauantrag gestellt am 10\.12\.2026\. Die Genehmigung läuft\./);
+    assert.match(eingang, /<dt>Größe<\/dt><dd>32\.000 m² Fläche, 45 Mio\. € Investition\./);
+    assert.match(eingang, /<dt>Quelle<\/dt><dd>Amtsblatt \(Test\), Az\. T-1, geprüft am \d\d\.\d\d\.\d{4}\./);
+    assert.match(eingang, /Quelle: Amtsblatt \(Test\)/);
+    assert.match(eingang, /Übernehmen/);
+    assert.match(eingang, /Aussortieren/);
+    assert.match(eingang, /Woche vom 14\.12\.2026/);
+    assert.doesNotMatch(eingang, /KW 51|Phase 2|im Archiv/);
 
     // Die Mail liegt im Postausgang, versendet ist sie nicht.
     const mail = db.get('SELECT * FROM outbox');
@@ -147,10 +157,19 @@ test('Ein zweites Ereignis rückt das Projekt in die nächste Phase', async () =
     await s.red.post('/redaktion/ausgaben', { date: '2026-12-14' }, { from: '/redaktion/ausgaben' });
     assert.equal(getProject(db, p.id).phase, 3);
 
-    const ausgabe = (await s.k.get('/ausgabe')).text;
-    assert.doesNotMatch(ausgabe, /Neu entdeckt/, 'das Projekt ist bekannt, neu ist nur die Meldung');
-    assert.match(ausgabe, /Stelle ausgeschrieben/);
-    assert.match(ausgabe, /Jetzt ansprechen/);
+    const eingang = (await s.k.get('/eingang')).text;
+    assert.doesNotMatch(eingang, /Neu entdeckt/, 'das Projekt ist bekannt, neu ist nur die Meldung');
+    assert.match(eingang, /Neue Meldung/);
+    assert.match(eingang, /Stelle ausgeschrieben am 12\.12\.2026/);
+    assert.match(eingang, /Projektteam · Schritt 3 von 4/);
+    assert.match(eingang, /2 Meldungen · 2 Quellen/);
+    assert.match(eingang, /Jetzt ansprechen/);
+    // Die frühere Woche zeigt dasselbe Projekt, dort war es neu.
+    const woche1 = (await s.k.get('/ausgabe/1')).text;
+    assert.match(woche1, /<b>1<\/b> Projekt in der Woche vom 7\. Dezember 2026/);
+    assert.match(woche1, /Sie sehen eine frühere Woche/);
+    assert.match(woche1, /Neu entdeckt/);
+    assert.equal((await s.k.get('/ausgabe/99')).status, 404);
     const projekt = (await s.k.get(`/projekte/${p.id}`)).text;
     assert.match(projekt, /Schritt<\/dt><dd>3 von 4 · Projektteam/);
     assert.match(projekt, /Die Projektverantwortlichen ansprechen/);

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { issueToken, revokeToken } from '../src/mcp.js';
+import { decide, getCustomer } from '../src/radar.js';
 import { addAdmin, addCustomer, closeEdition, publish, startApp, visitor } from './helpers.js';
 
 const MELDUNG = {
@@ -110,7 +111,7 @@ test('Konnektor: Schlüssel je Kunde, nur lesen, nur das eigene Lizenzgebiet', a
 
     const client = await connect(`${app.url}/mcp/${token}`);
     const tools = await client.listTools();
-    assert.deepEqual(tools.tools.map((t) => t.name).sort(), ['aktuelle_ausgabe', 'mein_filter', 'projekt_details', 'projekte_suchen']);
+    assert.deepEqual(tools.tools.map((t) => t.name).sort(), ['aktuelle_ausgabe', 'mein_filter', 'meine_projekte', 'projekt_details', 'projekte_suchen']);
     assert.ok(tools.tools.every((t) => t.annotations?.readOnlyHint === true));
 
     const filter = await call(client, 'mein_filter');
@@ -133,8 +134,27 @@ test('Konnektor: Schlüssel je Kunde, nur lesen, nur das eigene Lizenzgebiet', a
     assert.equal((await call(client, 'projekt_details', { projekt_id: hessen.projectId })).error, true);
     assert.equal((await call(client, 'projekt_details', { projekt_id: wartet.projectId })).error, true);
 
+    // Der Assistent kennt die Entscheidungen des Kunden: was offen ist, was übernommen und was aussortiert wurde.
+    assert.equal((await call(client, 'meine_projekte')).data.anzahl_gesamt, 0);
+    const offen = await call(client, 'meine_projekte', { liste: 'eingang' });
+    assert.equal(offen.data.anzahl_gesamt, 1);
+    assert.equal(offen.data.projekte[0].entscheidung, 'offen');
+    assert.equal(decide(app.db, getCustomer(app.db, bayern.id), werk.projectId, 'uebernommen'), true);
+    assert.equal(decide(app.db, getCustomer(app.db, bayern.id), hessen.projectId, 'uebernommen'), false, 'außerhalb der Lizenz');
+    const meine = await call(client, 'meine_projekte');
+    assert.equal(meine.data.anzahl_gesamt, 1);
+    assert.equal(meine.data.projekte[0].titel, 'Werk in Bayern');
+    assert.equal(meine.data.projekte[0].entscheidung, 'übernommen');
+    assert.equal(meine.data.projekte[0].letzter_stand.quelle, 'Amtsblatt (Test)');
+    assert.doesNotMatch(meine.text, /Hessen|Noch nicht erschienen/);
+    assert.equal((await call(client, 'projekt_details', { projekt_id: werk.projectId })).data.entscheidung, 'übernommen');
+    decide(app.db, getCustomer(app.db, bayern.id), werk.projectId, 'aussortiert', { reason: 'bekannt' });
+    const raus = await call(client, 'meine_projekte', { liste: 'aussortiert' });
+    assert.equal(raus.data.projekte[0].grund, 'Kennen wir schon');
+    assert.equal((await call(client, 'projekte_suchen', { ganzes_lizenzgebiet: true })).data.projekte[0].entscheidung, 'aussortiert');
+
     const c = app.db.get('SELECT mcp_calls, mcp_last_used FROM customers WHERE id = ?', bayern.id);
-    assert.equal(c.mcp_calls, 7);
+    assert.equal(c.mcp_calls, 13);
     assert.ok(c.mcp_last_used);
     await client.close();
 

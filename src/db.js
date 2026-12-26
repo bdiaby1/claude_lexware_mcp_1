@@ -112,6 +112,17 @@ CREATE TABLE IF NOT EXISTS watchlist (
   UNIQUE (customer_id, company_key)
 );
 
+-- Entscheidung des Kunden zu einem Projekt. Ohne Zeile liegt das Projekt im Eingang.
+CREATE TABLE IF NOT EXISTS decisions (
+  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  status TEXT NOT NULL CHECK (status IN ('uebernommen', 'aussortiert')),
+  reason TEXT NOT NULL DEFAULT '',
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  decided_at TEXT NOT NULL,
+  PRIMARY KEY (customer_id, project_id)
+);
+
 CREATE TABLE IF NOT EXISTS outbox (
   id INTEGER PRIMARY KEY,
   customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,

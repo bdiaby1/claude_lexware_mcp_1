@@ -141,8 +141,8 @@ test('Einladung: Kunde anlegen, Passwort setzen, Radar einrichten', async () => 
     const gesetzt = await kunde.post(`/einladung/${token}`, { password: 'ein-langes-passwort', password2: 'ein-langes-passwort' });
     assert.equal(gesetzt.status, 303);
 
-    assert.equal((await kunde.get('/')).location, '/ausgabe');
-    assert.equal((await kunde.get('/ausgabe')).location, '/einrichtung');
+    assert.equal((await kunde.get('/')).location, '/eingang');
+    assert.equal((await kunde.get('/eingang')).location, '/einrichtung');
 
     const draussen = await kunde.post('/einrichtung', { offer: 'Regale', buyers: 'Lagerleiter', regions: ['DE-HE'] });
     assert.equal(draussen.status, 422, 'Hessen liegt nicht im Lizenzgebiet');
@@ -151,14 +151,21 @@ test('Einladung: Kunde anlegen, Passwort setzen, Radar einrichten', async () => 
       offer: 'Regale', buyers: 'Lagerleiter', regions: ['DE-BY'], min_area: '5.000', min_invest: '', watch: 'Muster Logistik GmbH\nBeispiel AG',
     });
     assert.equal(fertig.status, 303);
-    assert.equal(fertig.location, '/ausgabe?m=eingerichtet');
+    assert.equal(fertig.location, '/eingang?m=eingerichtet');
     const c = app.db.get('SELECT * FROM customers WHERE id = ?', user.customer_id);
     assert.equal(c.setup_done, 1);
     assert.equal(c.min_area, 5000);
     assert.equal(c.min_invest, null);
     assert.equal(c.regions, '["DE-BY"]');
     assert.equal(app.db.get('SELECT COUNT(*) AS n FROM watchlist WHERE customer_id = ?', c.id).n, 2);
-    assert.equal((await kunde.get('/ausgabe')).status, 200);
+    const start = await kunde.get('/eingang?m=eingerichtet');
+    assert.equal(start.status, 200);
+    assert.match(start.text, /Ihr Radar läuft\. Hier liegen Ihre Projekte\./);
+    // Die Wunschkunden aus der Einrichtung stehen im Suchprofil.
+    const profil = (await kunde.get('/radar')).text;
+    assert.match(profil, /Ihre Wunschkunden/);
+    assert.match(profil, /Muster Logistik GmbH/);
+    assert.match(profil, /2 von 2\.000/);
 
     // Der Link gilt nur einmal.
     assert.equal((await visitor(app.url).get(`/einladung/${token}`)).status, 410);

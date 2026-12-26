@@ -9,6 +9,7 @@ import {
   findSession, hashPassword, newToken, parseCookies, passwordProblem, purgeExpired, safeEqual, setCookie, sha256, verifyPassword,
 } from './auth.js';
 import { mcpHandler, mcpMethodNotAllowed } from './mcp.js';
+import { navCounts } from './radar.js';
 import { apiRoutes } from './routes-api.js';
 import { customerRoutes } from './routes-kunde.js';
 import { adminRoutes } from './routes-redaktion.js';
@@ -74,6 +75,8 @@ export function createApp({ config, db }) {
     badge: req.user?.role === 'admin' ? db.get("SELECT COUNT(*) AS n FROM events WHERE status = 'entwurf'").n : 0,
     // Name der Firma im Menü. Bei Kunden setzt der Kundenbereich req.customer, bevor eine Seite entsteht.
     workspace: req.customer?.name || '',
+    // Zahlen im Menü des Kunden: was zu prüfen ist und was übernommen wurde.
+    counts: req.customer?.setup_done ? navCounts(db, req.customer) : null,
   });
   const tools = { config, db, send, ctxOf };
 
@@ -145,7 +148,7 @@ export function createApp({ config, db }) {
 
   app.get('/', (req, res) => {
     if (!req.user) return res.redirect('/anmelden');
-    return res.redirect(req.user.role === 'admin' ? '/redaktion' : '/ausgabe');
+    return res.redirect(req.user.role === 'admin' ? '/redaktion' : '/eingang');
   });
 
   app.get('/anmelden', (req, res) => {

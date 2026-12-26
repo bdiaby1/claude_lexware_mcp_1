@@ -1,4 +1,4 @@
-// Kundenbereich: Einrichtung, Ausgabe, Archiv, Projekt, Wunschliste, Konnektor, Mein Radar.
+// Kundenbereich: Einrichtung, Eingang, Meine Projekte, Wochen, Alle Projekte, Projekt, Suchprofil mit Wunschkunden, KI-Assistent.
 
 import express from 'express';
 import {
@@ -6,16 +6,16 @@ import {
 } from './auth.js';
 import {
   COUNTRIES, EVENT_KINDS, PHASES, PROJECT_TYPES, ZONES, cleanAreas, fmtDate, nextStepOf, parseIntLoose, regionName,
-  withinLicence, zoneOf,
+  todayBerlin, withinLicence, zoneOf,
 } from './core.js';
 import { issueToken, revokeToken } from './mcp.js';
 import {
-  WATCH_MAX, addWatch, archive, clearWatch, editionCounts, editionItems, getCustomer, getEdition, latestEdition,
-  listEditions, projectFor, removeWatch, saveFilter, watchEntries, watchHits,
+  DECISIONS, WATCH_MAX, addWatch, archive, clearWatch, decide, editionCounts, editionItems, getCustomer, getEdition,
+  latestEdition, listEditions, projectFor, removeWatch, saveFilter, watchEntries, watchHits, workItems,
 } from './radar.js';
 import { messagePage } from './ui.js';
 import {
-  archivePage, connectorPage, editionPage, noEditionPage, passwordCard, projectPage, setupPage, watchPage,
+  archivePage, connectorPage, inboxPage, minePage, noEditionPage, passwordCard, projectPage, setupPage, weekPage,
 } from './views.js';
 
 const clean = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
@@ -41,6 +41,40 @@ export function parseFilterForm(body, customer, { first }) {
   if (Number.isNaN(f.min_area)) f.min_area = null;
   if (Number.isNaN(f.min_invest)) f.min_invest = null;
   return { f, error };
+}
+
+const one = (v) => (typeof v === 'string' ? v : '');
+
+/** Auswahl im Eingang, aus der Adresse gelesen. */
+const inboxFilter = (q) => ({
+  zeige: one(q.zeige) === 'aussortiert' ? 'aussortiert' : '',
+  zone: ZONES[one(q.zone)] ? one(q.zone) : '',
+  neu: q.neu === '1',
+  wunsch: q.wunsch === '1',
+});
+
+/** Die Projekte, die der Eingang mit dieser Auswahl zeigt. */
+export const inboxItems = (items, f) => items.filter((i) => i.status === f.zeige
+  && (!f.zone || zoneOf(i.project.phase) === f.zone) && (!f.neu || i.hasNews) && (!f.wunsch || i.watch));
+
+/**
+ * Wohin es nach einer Entscheidung zurückgeht. Erlaubt sind nur die eigenen Listen und die Seite des Projekts.
+ * In einer Liste springt die Seite an die Stelle der Karte.
+ */
+export function backTo(from, id) {
+  let url = null;
+  try {
+    url = new URL(from, 'http://app.invalid');
+  } catch {
+    url = null;
+  }
+  const known = url && url.origin === 'http://app.invalid'
+    && /^\/(eingang|meine-projekte|ausgabe\/\d+|projekte\/\d+)$/.test(url.pathname);
+  if (!known) return `/eingang?p=${id}#p${id}`;
+  if (url.pathname.startsWith('/projekte/')) return url.pathname;
+  url.searchParams.delete('m');
+  url.searchParams.set('p', String(id));
+  return `${url.pathname}?${url.searchParams}#p${id}`;
 }
 
 const csvCell = (v) => {
@@ -98,40 +132,72 @@ export function customerRoutes({ config, db, send, ctxOf }) {
     if (error) return send(res, setupPage(ctxOf(req), { customer: req.customer, form: f, error, first: true }), 422);
     saveFilter(db, req.customer.id, f);
     addWatch(db, req.customer.id, linesOf(req.body.watch));
-    return res.redirect(303, '/ausgabe?m=eingerichtet');
+    return res.redirect(303, '/eingang?m=eingerichtet');
   });
 
-  // --- Ausgabe --------------------------------------------------------------
-  const showEdition = (req, res, edition, latest) => {
-    const items = editionItems(db, edition, req.customer);
-    const editions = editionCounts(db, listEditions(db, 12), req.customer);
-    return send(res, editionPage(ctxOf(req), { edition, items, customer: req.customer, editions, latest }));
+  // --- Eingang: prüfen und entscheiden ---------------------------------------
+  const weeks = (req) => editionCounts(db, listEditions(db, 8), req.customer);
+  const movedOf = (req) => Number(one(req.query.p)) || 0;
+  const sendCsv = (res, name, items) => {
+    res.set('Content-Disposition', `attachment; filename="${name}"`);
+    return res.type('text/csv; charset=utf-8').send(editionCsv(items, config.baseUrl));
   };
 
-  r.get('/ausgabe', (req, res) => {
-    const edition = latestEdition(db);
-    if (!edition) return send(res, noEditionPage(ctxOf(req)));
-    return showEdition(req, res, edition, true);
+  r.get('/eingang', (req, res) => {
+    if (!latestEdition(db)) return send(res, noEditionPage(ctxOf(req)));
+    return send(res, inboxPage(ctxOf(req), {
+      items: workItems(db, req.customer), f: inboxFilter(req.query), customer: req.customer, editions: weeks(req), moved: movedOf(req),
+    }));
   });
+
+  r.get('/eingang/export.csv', (req, res) => {
+    const f = inboxFilter(req.query);
+    const name = `projektradar-${f.zeige || 'eingang'}-${todayBerlin()}.csv`;
+    return sendCsv(res, name, inboxItems(workItems(db, req.customer), f));
+  });
+
+  r.get('/meine-projekte', (req, res) => send(res, minePage(ctxOf(req), {
+    items: workItems(db, req.customer), customer: req.customer, moved: movedOf(req),
+  })));
+
+  r.get('/meine-projekte/export.csv', (req, res) => sendCsv(
+    res,
+    `projektradar-meine-projekte-${todayBerlin()}.csv`,
+    workItems(db, req.customer).filter((i) => i.status === 'uebernommen'),
+  ));
+
+  r.post('/projekte/:id/entscheidung', (req, res, next) => {
+    const id = Number(req.params.id) || 0;
+    const status = one(req.body.status);
+    if (status && !DECISIONS[status]) return next();
+    if (!decide(db, req.customer, id, status, { userId: req.user.id, reason: one(req.body.grund) })) return next();
+    return res.redirect(303, backTo(one(req.body.zurueck), id));
+  });
+
+  // --- Wochen ----------------------------------------------------------------
+  // Die alte Startseite. Links aus früheren Mails führen weiter ans Ziel.
+  r.get('/ausgabe', (req, res) => res.redirect('/eingang'));
 
   r.get('/ausgabe/:id', (req, res, next) => {
     const edition = getEdition(db, Number(req.params.id) || 0);
     if (!edition) return next();
-    return showEdition(req, res, edition, latestEdition(db).id === edition.id);
+    const items = workItems(db, req.customer)
+      .filter((i) => i.events.some((e) => e.edition_id === edition.id))
+      .map((i) => ({ ...i, isNew: i.project.first_edition_id === edition.id, hasNews: true }));
+    return send(res, weekPage(ctxOf(req), {
+      edition, items, customer: req.customer, editions: weeks(req), latest: latestEdition(db).id === edition.id,
+    }));
   });
 
   r.get('/ausgabe/:id/export.csv', (req, res, next) => {
     const edition = getEdition(db, Number(req.params.id) || 0);
     if (!edition) return next();
-    const items = editionItems(db, edition, req.customer);
-    res.set('Content-Disposition', `attachment; filename="projektradar-${edition.date}.csv"`);
-    return res.type('text/csv; charset=utf-8').send(editionCsv(items, config.baseUrl));
+    return sendCsv(res, `projektradar-${edition.date}.csv`, editionItems(db, edition, req.customer));
   });
 
   // --- Archiv und Projekt ---------------------------------------------------
   r.get('/projekte', (req, res) => {
     const q = req.query;
-    const one = (v) => (typeof v === 'string' ? v : '');
     const f = {
       q: one(q.q).slice(0, 120),
       zone: ZONES[one(q.zone)] ? one(q.zone) : '',
@@ -152,24 +218,24 @@ export function customerRoutes({ config, db, send, ctxOf }) {
     return send(res, projectPage(ctxOf(req), { data }));
   });
 
-  // --- Wunschliste ----------------------------------------------------------
-  r.get('/wunschliste', (req, res) => send(res, watchPage(ctxOf(req), {
-    entries: watchEntries(db, req.customer.id), hits: watchHits(db, req.customer), max: WATCH_MAX,
-  })));
+  // --- Wunschkunden: ein Teil des Suchprofils ---------------------------------
+  // Die eigene Seite gibt es nicht mehr. Die alte Adresse führt ins Suchprofil.
+  const WISH = '/radar#wunschkunden';
+  r.get('/wunschliste', (req, res) => res.redirect(WISH));
 
   r.post('/wunschliste', (req, res) => {
     addWatch(db, req.customer.id, linesOf(req.body.watch));
-    res.redirect(303, '/wunschliste?m=wunschliste');
+    res.redirect(303, '/radar?m=wunschliste#wunschkunden');
   });
 
   r.post('/wunschliste/leeren', (req, res) => {
     clearWatch(db, req.customer.id);
-    res.redirect(303, '/wunschliste?m=geleert');
+    res.redirect(303, '/radar?m=geleert#wunschkunden');
   });
 
   r.post('/wunschliste/:id/entfernen', (req, res) => {
     removeWatch(db, req.customer.id, Number(req.params.id) || 0);
-    res.redirect(303, '/wunschliste?m=wunschliste');
+    res.redirect(303, '/radar?m=wunschliste#wunschkunden');
   });
 
   // --- Konnektor ------------------------------------------------------------
@@ -193,7 +259,7 @@ export function customerRoutes({ config, db, send, ctxOf }) {
     form,
     error,
     first: false,
-    watchCount: watchEntries(db, req.customer.id).length,
+    watch: { entries: watchEntries(db, req.customer.id), hits: watchHits(db, req.customer).length, max: WATCH_MAX },
     extra: passwordCard(ctxOf(req), { action: '/radar/passwort', error: pwError }),
   }), status);
 

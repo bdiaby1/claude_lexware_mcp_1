@@ -16,13 +16,14 @@ Die App hat einen Bereich für Kunden und einen für die Redaktion.
 
 ## Was Kunden sehen
 
-- **Diese Woche:** welche Firmen bauen, und bei welchen sich der Anruf jetzt lohnt. Geordnet nach früh, jetzt, spät.
+- **Eingang:** jedes Projekt, das zum Suchprofil passt, als Karte. Der Kunde entscheidet je Karte: übernehmen oder aussortieren.
+- **Meine Projekte:** was der Kunde übernommen hat. Kommt eine neue Meldung dazu, steht es dort.
 - **Alle Projekte:** jedes Projekt mit Suche. Jedes Projekt zeigt seinen Verlauf mit Quellen.
-- **Wunschkunden:** eigene Wunschkunden. Baut einer davon, steht er unter „Diese Woche“ ganz oben.
+- **Suchprofil:** fünf Fragen legen fest, welche Projekte im Eingang landen. Die fünfte Frage sind die Wunschkunden. Baut einer davon, liegt sein Projekt im Eingang ganz oben.
 - **KI-Assistent:** eine Adresse für den eigenen KI-Assistenten (MCP). Der Assistent liest nur.
-- **Suchprofil:** fünf Fragen legen fest, welche Projekte der Kunde jede Woche sieht.
 
 Kunden sehen nur ihr Lizenzgebiet. Sie sehen nur Meldungen aus abgeschlossenen Ausgaben.
+Eine Entscheidung gilt je Kunde und Projekt. Sie lässt sich jederzeit zurücknehmen.
 
 Die Idee in einem Satz: Jeden Montag zeigt der Projektradar, welche Firmen im Markt des Kunden bauen und bei welchen sich jetzt der Anruf lohnt.
 
@@ -108,7 +109,8 @@ Jede Meldung landet als Entwurf im Eingang. Nichts erscheint ohne Freigabe.
 Jeder Kunde erzeugt unter **Konnektor** seine eigene Adresse: `BASE_URL/mcp/<Schlüssel>`.
 Der Schlüssel geht auch als `Authorization: Bearer <Schlüssel>` an `BASE_URL/mcp`.
 
-Vier Werkzeuge, alle nur lesend: `mein_filter`, `aktuelle_ausgabe`, `projekte_suchen`, `projekt_details`.
+Fünf Werkzeuge, alle nur lesend: `mein_filter`, `aktuelle_ausgabe`, `projekte_suchen`, `projekt_details`, `meine_projekte`.
+`meine_projekte` liefert, was der Kunde in der App übernommen hat. Auf Wunsch auch, was noch im Eingang liegt oder aussortiert ist.
 
 ## Sicherheit
 
@@ -177,7 +179,7 @@ server.js              Start
 src/core.js            Regeln: Phasen, Gebiete, Filter, Formate
 src/db.js              Datenbank und Tabellen
 src/auth.js            Passwörter, Sitzungen, Einladungen, Sperre
-src/radar.js           Kunden, Wunschliste, Archiv, Redaktion, Ausgaben
+src/radar.js           Kunden, Wunschkunden, Entscheidungen, Archiv, Redaktion, Ausgaben
 src/demo.js            Erfundene Beispieldaten
 src/mail.js            Montags-Mail und Postausgang
 src/mcp.js             Konnektor
@@ -194,10 +196,14 @@ test/                  Tests
 Der Rahmen steht in `src/ui.js`, die Stile stehen in `public/css/app.css`.
 
 - Das Menü steht links. Rechts liegt die Arbeitsfläche mit Pfadleiste. Die wichtigste Aktion der Seite sitzt oben rechts.
-- Die Seite „Diese Woche“ sagt die Idee in dieser Reihenfolge: ein Satz, was zu tun ist. Ein Bild, warum jetzt. Dann die Firmen.
+- Die Startseite der Kunden ist der Eingang: eine Liste von Projektkarten. Sie ist ein Arbeitsplatz, keine Übersichtsfolie.
+- Jede Karte hat denselben Aufbau. Oben: Titel, Zeitpunkt und drei Zeilen (Schritt und Ort, Firma, Meldungen und Quellen). Darunter drei Ansichten: „Auf einen Blick“, „Worum es geht“, „Verlauf“. Unten die Entscheidung.
+- „Auf einen Blick“ hat vier Zeilen: Passt, Warum jetzt, Größe, Quelle. Die Sätze baut `assess` in `src/core.js` aus geprüften Angaben und dem Suchprofil. Kein Sprachmodell schreibt sie.
+- Die drei Ansichten schalten ohne Skript um: drei unsichtbare Schalter und ihre Beschriftungen.
+- Nach einer Entscheidung bleibt an der Stelle der Karte eine schmale Zeile mit „Rückgängig“. Beim Aussortieren fragt sie mit einem Klick nach dem Grund (`REASONS`).
 - Kunden lesen drei Zeitpunkte: „Noch früh“, „Jetzt ansprechen“, „Spät dran“. Sie stehen in `ZONES` in `src/core.js`. Die vier Phasen sind das genaue Maß dahinter. Kunden sehen sie nur auf der Seite des Projekts.
 - Kunden lesen keine Fachwörter. „KW“, „Ausgabe“, „Archiv“, „Phase 2“ und „Filter“ stehen nur in der Redaktion. Das gilt auch für die Montags-Mail und die Excel-Liste.
-- App und Montags-Mail nennen dieselbe Zahl und denselben Satz. Beides kommt aus `weekFacts`, `weekTask` und `weekSentences` in `src/core.js`.
+- Die Montags-Mail nennt die Woche in einem Satz. Er kommt aus `weekFacts`, `weekTask` und `weekSentences` in `src/core.js`. Ihr Knopf führt zur Wochenseite der App, dort liegen dieselben Projekte als Karten.
 - Farbe hat eine Bedeutung. Gelb heißt „jetzt handeln“. Blau ist ein Link. Grün ist erledigt. Rot ist ein Fehler.
 - Die erste Einrichtung zeigt kein Menü. Der Kunde beantwortet fünf Fragen und ist fertig.
 - Auf dem Handy fährt das Menü von links herein. Das geht auch ohne Skript.

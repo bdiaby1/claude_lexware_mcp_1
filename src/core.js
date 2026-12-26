@@ -362,3 +362,55 @@ export function weekSentences(f) {
   if (f.priced) s.push(`Zusammen geht es um ${f.priced < f.total ? 'mindestens ' : ''}${fmtInvest(f.invest)}.`);
   return s;
 }
+
+/** Warum ein Kunde ein Projekt aussortiert. Die Angabe ist freiwillig. */
+export const REASONS = {
+  frueh: 'Zu früh',
+  spaet: 'Zu spät',
+  angebot: 'Passt nicht zu uns',
+  bekannt: 'Kennen wir schon',
+  fehler: 'Angaben stimmen nicht',
+};
+
+// ---------------------------------------------------------------------------
+// Die Einschätzung auf der Karte. Vier kurze Antworten: Passt es? Warum jetzt? Wie groß? Woher wissen wir das?
+// Die Sätze kommen aus den geprüften Daten und aus dem Suchprofil. Kein Sprachmodell schreibt sie.
+
+const PHASE_TIMING = {
+  1: 'Das Vorhaben ist angekündigt. Über die Technik wird später entschieden.',
+  2: 'Die Genehmigung läuft. Die Technik ist meist noch nicht vergeben.',
+  3: 'Die Firma baut ihr Projektteam auf. Die Technik ist meist noch nicht vergeben.',
+  4: 'Die Ausschreibung läuft oder der Bau hat begonnen. Jetzt zählt ein schnelles Angebot.',
+};
+
+/** `item` kommt aus `workItems` oder `projectFor`. Ergebnis: { fit, timing, scope } als Text. */
+export function assess(item, customer) {
+  const { project: p, events } = item;
+  const ev = events[0];
+
+  const fit = [`${PROJECT_TYPES[p.type] || 'Projekt'} in ${regionName(p.region)}.`];
+  if (item.inFilter === false) {
+    fit.push('Es liegt außerhalb Ihres Suchprofils.');
+  } else {
+    const A = customer.min_area ?? null;
+    const I = customer.min_invest ?? null;
+    const over = (value, limit, fmt) => (value > limit
+      ? `${fmt(value)} liegen über Ihrer Schwelle von ${fmt(limit)}.`
+      : `${fmt(value)} erreichen genau Ihre Schwelle.`);
+    if (A != null && p.area_m2 != null && p.area_m2 >= A) fit.push(over(p.area_m2, A, fmtArea));
+    else if (I != null && p.invest_eur != null && p.invest_eur >= I) fit.push(over(p.invest_eur, I, fmtInvest));
+    else if (item.sizeUnknown) fit.push('Die Größe ist noch nicht bekannt.');
+  }
+  if (item.watch) fit.push('Die Firma ist Ihr Wunschkunde.');
+
+  const timing = [];
+  if (ev) timing.push(`${EVENT_KINDS[ev.kind]?.label || ev.kind} am ${fmtDate(ev.event_date)}.`);
+  timing.push(PHASE_TIMING[p.phase] || '');
+
+  const size = [p.area_m2 != null ? `${fmtArea(p.area_m2)} Fläche` : '', p.invest_eur != null ? `${fmtInvest(p.invest_eur)} Investition` : '']
+    .filter(Boolean);
+  const scope = [size.length ? `${size.join(', ')}.` : 'Fläche und Investition sind noch nicht bekannt.'];
+  if (p.sector) scope.push(`Branche: ${p.sector}.`);
+
+  return { fit: fit.join(' '), timing: timing.filter(Boolean).join(' '), scope: scope.join(' ') };
+}

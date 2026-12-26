@@ -132,10 +132,10 @@ export const csrfField = (token) => html`<input type="hidden" name="_csrf" value
 
 const MESSAGES = {
   gespeichert: ['ok', 'Gespeichert.'],
-  eingerichtet: ['ok', 'Ihr Radar läuft. Hier ist Ihre Liste für diese Woche.'],
+  eingerichtet: ['ok', 'Ihr Radar läuft. Hier liegen Ihre Projekte.'],
   passwort: ['ok', 'Ihr Passwort ist geändert.'],
   wunschliste: ['ok', 'Ihre Wunschkunden sind gespeichert.'],
-  geleert: ['ok', 'Die Liste ist geleert.'],
+  geleert: ['ok', 'Alle Wunschkunden sind entfernt.'],
   zugang_aus: ['ok', 'Der Zugang ist abgeschaltet. Der alte Schlüssel gilt nicht mehr.'],
   freigegeben: ['ok', 'Freigegeben. Die Meldung erscheint in der nächsten Ausgabe.'],
   entwurf: ['ok', 'Der Entwurf ist gespeichert.'],
@@ -201,14 +201,15 @@ export function areaPicker({ name, selected = [], allowed = [] }) {
 // ---------------------------------------------------------------------------
 // Seitenrahmen: Menü links, Arbeitsfläche rechts
 
-// Wörter für Kunden: so, wie ein Vertriebsleiter sie selbst sagen würde.
+// Fünf Einträge, ohne Überschriften. Oben die Arbeit: prüfen, übernehmen, nachschlagen.
+// Unten, was der Kunde einmal einstellt. Die Wunschkunden gehören zum Suchprofil.
 const NAV_KUNDE = [
-  ['Projekte', [
-    ['/ausgabe', 'Diese Woche', 'calendar'],
+  ['', [
+    ['/eingang', 'Eingang', 'inbox'],
+    ['/meine-projekte', 'Meine Projekte', 'check'],
     ['/projekte', 'Alle Projekte', 'list'],
-    ['/wunschliste', 'Wunschkunden', 'star'],
   ]],
-  ['Einstellungen', [
+  ['', [
     ['/radar', 'Suchprofil', 'settings'],
     ['/konnektor', 'KI-Assistent', 'plug'],
   ]],
@@ -269,14 +270,21 @@ function crumbTrail(items, ic) {
 }
 
 /**
- * Rahmen für angemeldete Seiten. ctx: { user, csrf, version, demo, badge, workspace }
+ * Rahmen für angemeldete Seiten. ctx: { user, csrf, version, demo, badge, counts, workspace }
  * crumbs: Pfad oben. actions: Knöpfe oben rechts. width: '' | 'mid' | 'slim'.
  * focus: Seite ohne Menü, für die erste Einrichtung.
  */
 export function layout(ctx, { title, active = '', body, crumbs, actions = '', width = '', focus = false }) {
   const admin = ctx.user?.role === 'admin';
   const groups = admin ? NAV_ADMIN : NAV_KUNDE;
-  const home = admin ? '/redaktion' : '/ausgabe';
+  const home = admin ? '/redaktion' : '/eingang';
+  // Zahlen im Menü. Redaktion: offene Entwürfe. Kunde: was zu prüfen ist und was übernommen wurde.
+  const badgeOf = (href) => {
+    if (href === '/redaktion/eingang' && ctx.badge) return html`<b class="badge due">${ctx.badge}</b>`;
+    if (href === '/eingang' && ctx.counts?.open) return html`<b class="badge due">${ctx.counts.open}</b>`;
+    if (href === '/meine-projekte' && ctx.counts?.taken) return html`<b class="badge">${ctx.counts.taken}</b>`;
+    return '';
+  };
   const account = admin ? '/redaktion/konto' : '/radar#konto';
   const name = ctx.user.name || ctx.user.email;
   const current = groups.flatMap(([, items]) => items).find(([href]) => href === active);
@@ -326,10 +334,10 @@ ${body}
     <kbd data-kbd hidden></kbd>
   </form>
   <nav class="side-nav" aria-label="Hauptmenü">
-    ${groups.map(([group, items]) => html`
-    <p class="side-h">${group}</p>
+    ${groups.map(([group, items], n) => html`
+    ${group ? html`<p class="side-h">${group}</p>` : n ? html`<hr class="side-sep">` : ''}
     ${items.map(([href, label, ic]) => html`
-    <a href="${href}" ${active === href ? raw('class="on" aria-current="page"') : ''}>${icon(ic, 17)}<span>${label}</span>${href === '/redaktion/eingang' && ctx.badge ? html`<b class="badge due">${ctx.badge}</b>` : ''}</a>`)}`)}
+    <a href="${href}" ${active === href ? raw('class="on" aria-current="page"') : ''}>${icon(ic, 17)}<span>${label}</span>${badgeOf(href)}</a>`)}`)}
   </nav>
   <div class="side-foot">
     <div class="side-user">
