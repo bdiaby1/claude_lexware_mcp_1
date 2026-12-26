@@ -2,7 +2,7 @@
 
 import express from 'express';
 import {
-  clearCookie, destroySession, destroyUserSessions, hashPassword, passwordProblem, SESSION_COOKIE, verifyPassword,
+  clearCookie, destroySession, destroyUserSessions, hashPassword, passwordProblem, verifyPassword,
 } from './auth.js';
 import {
   COUNTRIES, EVENT_KINDS, PHASES, PROJECT_TYPES, cleanAreas, fmtDate, nextStepOf, parseIntLoose, regionName,
@@ -71,7 +71,7 @@ export function customerRoutes({ config, db, send, ctxOf }) {
     const customer = getCustomer(db, req.user.customer_id);
     if (!customer || !customer.active) {
       destroySession(db, req.sessionToken);
-      clearCookie(res, SESSION_COOKIE, req.secureCookies);
+      clearCookie(res, req.cookieNames.session, req.secureCookies);
       return send(res, messagePage(ctxOf(req), {
         title: 'Ihr Zugang ist abgeschaltet',
         text: 'Bitte melden Sie sich bei uns, wenn das ein Versehen ist.',
@@ -213,7 +213,7 @@ export function customerRoutes({ config, db, send, ctxOf }) {
     if (problem) return radarPage(req, res, { pwError: problem, status: 422 });
     db.run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(pw), user.id);
     destroyUserSessions(db, user.id);
-    clearCookie(res, SESSION_COOKIE, req.secureCookies);
+    clearCookie(res, req.cookieNames.session, req.secureCookies);
     return res.redirect(303, '/anmelden');
   });
 

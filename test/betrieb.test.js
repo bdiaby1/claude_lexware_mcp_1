@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createMovedApp } from '../src/app.js';
 import { hashPassword } from '../src/auth.js';
 import { loadConfig } from '../src/config.js';
 import { DEMO_ADMIN, DEMO_KUNDE, isFresh, seedDemo } from '../src/demo.js';
@@ -237,7 +238,7 @@ test('Gilt eine https-Adresse, tragen alle Cookies das Kennzeichen Secure', asyn
   try {
     await addAdmin(app.db);
     const res = await fetch(`${app.url}/anmelden`);
-    assert.match(res.headers.getSetCookie()[0], /^pr_csrf=.+; Secure$/);
+    assert.match(res.headers.getSetCookie()[0], /^__Host-pr_csrf=[\w-]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=86400; Secure$/);
     const v = visitor(app.url);
     const login = await v.login('redaktion@test.example');
     assert.equal(login.status, 303);
@@ -257,6 +258,91 @@ test('Gilt eine https-Adresse, tragen alle Cookies das Kennzeichen Secure', asyn
     assert.doesNotMatch(res.headers.getSetCookie()[0], /Secure/);
   } finally {
     await lokal.stop();
+  }
+});
+
+test('Unter https gelten nur Cookies, die keine Nachbar-Seite unterschieben kann', async () => {
+  const app = await startApp({ baseUrl: 'https://app.test.example' });
+  try {
+    await addAdmin(app.db);
+    const v = visitor(app.url);
+    const login = await v.login('redaktion@test.example');
+    assert.equal(login.status, 303);
+
+    // Der Name beginnt mit __Host-. Dazu gehören Secure, Path=/ und kein Domain. Sonst lehnt der Browser das Cookie ab.
+    const sitzung = login.headers.getSetCookie().find((c) => c.startsWith('__Host-pr_session='));
+    assert.match(sitzung, /^__Host-pr_session=[\w-]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=\d+; Secure$/);
+    for (const c of login.headers.getSetCookie()) assert.doesNotMatch(c, /Domain=/i);
+    const token = v.jar.get('__Host-pr_session');
+
+    // Mit dem richtigen Namen gilt die Sitzung.
+    const drin = await fetch(`${app.url}/redaktion`, { headers: { cookie: `__Host-pr_session=${token}` }, redirect: 'manual' });
+    assert.equal(drin.status, 200);
+
+    // Dasselbe Geheimnis unter dem alten Namen zählt nicht. So ein Cookie könnte eine Nachbar-Seite gesetzt haben.
+    const fremd = await fetch(`${app.url}/redaktion`, { headers: { cookie: `pr_session=${token}` }, redirect: 'manual' });
+    assert.equal(fremd.status, 302);
+    assert.equal(fremd.headers.get('location'), '/anmelden');
+
+    // Auch das Formular-Geheimnis kommt nur aus dem geschützten Cookie.
+    const body = new URLSearchParams({ _csrf: 'untergeschoben-0123456789abc', email: 'redaktion@test.example', password: PASSWORD });
+    const formular = await fetch(`${app.url}/anmelden`, {
+      method: 'POST', body, redirect: 'manual',
+      headers: { cookie: 'pr_csrf=untergeschoben-0123456789abc', 'content-type': 'application/x-www-form-urlencoded' },
+    });
+    assert.equal(formular.status, 403);
+  } finally {
+    await app.stop();
+  }
+});
+
+test('Ohne https bleiben die einfachen Namen, damit die App auch lokal läuft', async () => {
+  const app = await startApp();
+  try {
+    await addAdmin(app.db);
+    const v = visitor(app.url);
+    assert.equal((await v.login('redaktion@test.example')).status, 303);
+    assert.ok(v.jar.has('pr_session'));
+    assert.equal(v.jar.has('__Host-pr_session'), false);
+  } finally {
+    await app.stop();
+  }
+});
+
+test('Umzug: Mit MOVED_TO leitet die App jede Anfrage an die neue Adresse weiter', async () => {
+  // Wer nur weiterleitet, braucht auch im Betrieb keinen Datenordner.
+  const config = loadConfig({ NODE_ENV: 'production', MOVED_TO: 'https://app.neu.example/' });
+  assert.equal(config.movedTo, 'https://app.neu.example');
+
+  // Eine Adresse mit Pfad oder ohne Protokoll gilt nicht. Dann greift wieder die Pflicht zum Datenordner.
+  assert.equal(loadConfig({ MOVED_TO: 'https://app.neu.example/pfad' }).movedTo, '');
+  assert.equal(loadConfig({ MOVED_TO: 'app.neu.example' }).movedTo, '');
+  assert.equal(loadConfig({}).movedTo, '');
+  assert.throws(() => loadConfig({ NODE_ENV: 'production', MOVED_TO: 'kaputt' }), /DATA_DIR/);
+
+  const server = await new Promise((resolve) => {
+    const s = createMovedApp({ config }).listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const seite = await fetch(`${base}/redaktion/kunden?seite=2`, { redirect: 'manual' });
+    assert.equal(seite.status, 307);
+    assert.equal(seite.headers.get('location'), 'https://app.neu.example/redaktion/kunden?seite=2');
+    assert.equal(seite.headers.get('x-robots-tag'), 'noindex, nofollow');
+
+    const start = await fetch(`${base}/`, { redirect: 'manual' });
+    assert.equal(start.headers.get('location'), 'https://app.neu.example/');
+
+    // Auch ein Formular geht weiter. Die neue Adresse lehnt es dann selbst ab.
+    const formular = await fetch(`${base}/anmelden`, { method: 'POST', body: 'x=1', redirect: 'manual' });
+    assert.equal(formular.status, 307);
+    assert.equal(formular.headers.get('location'), 'https://app.neu.example/anmelden');
+
+    // Ein Pfad mit zwei Schrägstrichen bleibt auf der neuen Adresse und führt nicht woanders hin.
+    const doppelt = await fetch(`${base}//boese.example/x`, { redirect: 'manual' });
+    assert.ok(doppelt.headers.get('location').startsWith('https://app.neu.example//boese.example/'));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
   }
 });
 

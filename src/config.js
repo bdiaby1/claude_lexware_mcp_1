@@ -13,9 +13,14 @@ export function loadConfig(env = process.env) {
   const port = /^\d+$/.test(rawPort) ? Number(rawPort) : rawPort;
   const production = env.NODE_ENV === 'production';
 
+  // Ist die App an eine neue Adresse umgezogen, leitet sie nur noch weiter. Gültig ist nur eine reine Adresse ohne Pfad.
+  const rawMoved = String(env.MOVED_TO || '').trim().replace(/\/+$/, '');
+  const movedTo = /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(rawMoved) ? rawMoved : '';
+
   // Im Betrieb liegt der Code oft in einem Ordner, den der Webserver ausliefert.
   // Die Datenbank darf dort nie landen. Deshalb muss der Ordner ausdrücklich gesetzt sein.
-  if (production && !env.DATA_DIR) {
+  // Wer nur weiterleitet, braucht keine Datenbank.
+  if (production && !env.DATA_DIR && !movedTo) {
     throw new Error('Im Betrieb (NODE_ENV=production) muss DATA_DIR gesetzt sein: ein Ordner außerhalb des Code-Ordners.');
   }
 
@@ -34,6 +39,8 @@ export function loadConfig(env = process.env) {
     setupToken: setupToken.length >= MIN_SETUP_TOKEN ? setupToken : '',
     setupTokenTooShort: Boolean(setupToken) && setupToken.length < MIN_SETUP_TOKEN,
     demoData: env.DEMO_DATA === '1',
+    // Neue Adresse nach einem Umzug. Dann leitet die App jede Anfrage dorthin weiter.
+    movedTo,
     smtpUrl: env.SMTP_URL || '',
     mailFrom: env.MAIL_FROM || '',
     product: 'Projektradar',

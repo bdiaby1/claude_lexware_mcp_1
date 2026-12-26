@@ -64,6 +64,7 @@ Alle Einstellungen kommen aus der Umgebung. Im Code steht kein Geheimnis.
 | `TRUST_PROXY` | Zahl der Proxys vor der App | im Betrieb `1`, sonst `0` |
 | `SETUP_TOKEN` | Schlüssel für die Ersteinrichtung, mindestens 32 Zeichen | leer |
 | `DEMO_DATA` | `1` füllt eine leere Datenbank beim Start mit erfundenen Beispielen, ohne Passwörter | leer |
+| `MOVED_TO` | Neue Adresse nach einem Umzug. Die App leitet dann nur noch dorthin weiter | leer |
 | `SMTP_URL` | Postfach für den Versand, zum Beispiel `smtps://nutzer:passwort@host:465` | leer |
 | `MAIL_FROM` | Absender der Montags-Mail | leer |
 | `DEMO_PASSWORD` | Passwort für `npm run demo`. Fehlt es, wird eines erzeugt. | leer |
@@ -117,7 +118,7 @@ Vier Werkzeuge, alle nur lesend: `mein_filter`, `aktuelle_ausgabe`, `projekte_su
 - Eine strenge Content-Security-Policy erlaubt nur eigene Skripte und Stile.
 - Alle Datenbankabfragen sind vorbereitet. Jede Ausgabe im HTML wird maskiert.
 - Kunden sind über ihr Lizenzgebiet getrennt. Das prüfen die Tests.
-- Gilt eine https-Adresse, tragen alle Cookies das Kennzeichen `Secure`.
+- Gilt eine https-Adresse, tragen alle Cookies das Kennzeichen `Secure` und die Vorsilbe `__Host-`. Eine andere Seite unter derselben Domain kann der App dann kein Cookie unterschieben.
 - Suchmaschinen bleiben draußen: `robots.txt` und `X-Robots-Tag`.
 - Die Datenbank-Datei gehört nur dem eigenen Konto (Rechte `600`).
 - Fehlgeschlagene Anmeldungen stehen im Protokoll, mit Absender, aber ohne E-Mail und ohne Passwort.
@@ -128,7 +129,7 @@ Vier Werkzeuge, alle nur lesend: `mein_filter`, `aktuelle_ausgabe`, `projekte_su
 npm test
 ```
 
-47 Tests prüfen Anmeldung, Formularschutz, Trennung der Kunden, den Weg einer Meldung, den Leser, den Konnektor und den Betrieb.
+50 Tests prüfen Anmeldung, Formularschutz, Trennung der Kunden, den Weg einer Meldung, den Leser, den Konnektor und den Betrieb.
 
 ## Betrieb
 
@@ -152,6 +153,12 @@ So entsteht das erste Konto der Redaktion ohne Kommandozeile und ohne Standard-P
 `DEMO_DATA=1` füllt eine leere Datenbank beim ersten Start mit den erfundenen Beispielen. Dabei entsteht kein Konto mit Passwort.
 Die Redaktion kommt über die Ersteinrichtung. Für die Sicht eines Kunden erzeugt sie unter **Kunden** einen Einladungslink.
 Für einen Neuanfang ohne Beispiele: `DEMO_DATA` entfernen und mit einem leeren `DATA_DIR` starten.
+
+### Umzug auf eine neue Adresse
+
+1. Die App unter der neuen Adresse starten: gleicher `DATA_DIR`, neue `BASE_URL`.
+2. Unter der alten Adresse `MOVED_TO` auf die neue Adresse setzen, zum Beispiel `https://app.firma.de`. Die alte Adresse leitet dann jede Anfrage weiter und öffnet keine Datenbank mehr.
+3. Nach dem Umzug melden sich alle neu an. Sitzungen gelten nur für eine Adresse.
 
 ## Noch offen
 

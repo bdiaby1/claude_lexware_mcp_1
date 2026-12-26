@@ -10,6 +10,17 @@ const DUMMY_SALT = crypto.randomBytes(16);
 
 export const SESSION_COOKIE = 'pr_session';
 export const CSRF_COOKIE = 'pr_csrf';
+
+/**
+ * Namen der Cookies. Unter https tragen sie die Vorsilbe __Host-.
+ * Der Browser nimmt ein solches Cookie nur von genau dieser Adresse an.
+ * Eine andere Seite unter derselben Domain kann es der App dann nicht unterschieben.
+ */
+export function cookieNames(secure) {
+  return secure
+    ? { session: `__Host-${SESSION_COOKIE}`, csrf: `__Host-${CSRF_COOKIE}` }
+    : { session: SESSION_COOKIE, csrf: CSRF_COOKIE };
+}
 export const SESSION_DAYS = 14;
 export const INVITE_DAYS = 14;
 export const MIN_PASSWORD = 10;

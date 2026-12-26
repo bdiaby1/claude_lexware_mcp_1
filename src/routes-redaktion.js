@@ -2,7 +2,7 @@
 
 import express from 'express';
 import {
-  SESSION_COOKIE, clearCookie, createInvite, destroyUserSessions, hashPassword, newToken, passwordProblem, sha256,
+  clearCookie, createInvite, destroyUserSessions, hashPassword, newToken, passwordProblem, sha256,
   verifyPassword,
 } from './auth.js';
 import {
@@ -460,7 +460,7 @@ export function adminRoutes({ config, db, send, ctxOf }) {
     if (problem) return showAccount(req, res, { pwError: problem }, 422);
     db.run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(pw), user.id);
     destroyUserSessions(db, user.id);
-    clearCookie(res, SESSION_COOKIE, req.secureCookies);
+    clearCookie(res, req.cookieNames.session, req.secureCookies);
     return res.redirect(303, '/anmelden');
   });
 

@@ -4,7 +4,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  CSRF_COOKIE, SESSION_COOKIE, SESSION_DAYS, clearCookie, createLimiter, createSession, destroySession, findInvite,
+  SESSION_DAYS, clearCookie, cookieNames, createLimiter, createSession, destroySession, findInvite,
   senderKey,
   findSession, hashPassword, newToken, parseCookies, passwordProblem, purgeExpired, safeEqual, setCookie, sha256, verifyPassword,
 } from './auth.js';
@@ -19,6 +19,21 @@ const CSP = [
   "default-src 'self'", "img-src 'self' data:", "style-src 'self'", "script-src 'self'", "font-src 'self'",
   "frame-src 'self'", "frame-ancestors 'self'", "base-uri 'self'", "form-action 'self'", "object-src 'none'",
 ].join('; ');
+
+/**
+ * Die App ist an eine neue Adresse umgezogen (MOVED_TO).
+ * Dann leitet sie jede Anfrage dorthin weiter und öffnet keine Datenbank.
+ */
+export function createMovedApp({ config }) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use((req, res) => {
+    const target = req.originalUrl.startsWith('/') ? req.originalUrl : '/';
+    res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+    res.redirect(307, config.movedTo + target);
+  });
+  return app;
+}
 
 export function createApp({ config, db }) {
   const app = express();
@@ -38,6 +53,7 @@ export function createApp({ config, db }) {
   const httpsOnly = config.baseUrl.startsWith('https://');
   app.use((req, res, next) => {
     req.secureCookies = httpsOnly || req.secure;
+    req.cookieNames = cookieNames(req.secureCookies);
     next();
   });
 
@@ -90,16 +106,16 @@ export function createApp({ config, db }) {
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     req.cookies = parseCookies(req.headers.cookie);
-    req.sessionToken = req.cookies[SESSION_COOKIE] || '';
+    req.sessionToken = req.cookies[req.cookieNames.session] || '';
     const s = findSession(db, req.sessionToken);
     req.user = s ? { id: s.id, email: s.email, name: s.name, role: s.role, customer_id: s.customer_id } : null;
     if (s) {
       req.csrf = s.csrf;
     } else {
-      let anon = req.cookies[CSRF_COOKIE];
+      let anon = req.cookies[req.cookieNames.csrf];
       if (!anon || !/^[\w-]{20,60}$/.test(anon)) {
         anon = newToken(18);
-        setCookie(res, CSRF_COOKIE, anon, { maxAge: 86400, secure: req.secureCookies });
+        setCookie(res, req.cookieNames.csrf, anon, { maxAge: 86400, secure: req.secureCookies });
       }
       req.csrf = anon;
     }
@@ -121,8 +137,8 @@ export function createApp({ config, db }) {
   const startSession = (req, res, userId) => {
     destroySession(db, req.sessionToken);
     const { token } = createSession(db, userId);
-    setCookie(res, SESSION_COOKIE, token, { maxAge: SESSION_DAYS * 86400, secure: req.secureCookies });
-    clearCookie(res, CSRF_COOKIE, req.secureCookies);
+    setCookie(res, req.cookieNames.session, token, { maxAge: SESSION_DAYS * 86400, secure: req.secureCookies });
+    clearCookie(res, req.cookieNames.csrf, req.secureCookies);
   };
 
   app.get('/', (req, res) => {
@@ -162,7 +178,7 @@ export function createApp({ config, db }) {
 
   app.post('/abmelden', (req, res) => {
     destroySession(db, req.sessionToken);
-    clearCookie(res, SESSION_COOKIE, req.secureCookies);
+    clearCookie(res, req.cookieNames.session, req.secureCookies);
     res.redirect(303, '/anmelden');
   });
 
