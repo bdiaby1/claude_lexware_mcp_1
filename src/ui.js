@@ -302,7 +302,7 @@ ${body}
   <img src="/static/img/logo.png" alt="LeadPioneer" width="96" height="30">
   <span class="fbar-sep" aria-hidden="true"></span>
   <b>Projektradar</b>
-  <form method="post" action="/abmelden">
+  <form method="post" action="/logout">
     ${csrfField(ctx.csrf)}
     <button class="btn small">${icon('logout', 15)}<span>Abmelden</span></button>
   </form>
@@ -345,7 +345,7 @@ ${body}
         <span class="avatar" aria-hidden="true">${name.slice(0, 1).toUpperCase()}</span>
         <span class="su-t"><b>${name}</b><small>${ctx.user.email}</small></span>
       </a>
-      <form method="post" action="/abmelden">
+      <form method="post" action="/logout">
         ${csrfField(ctx.csrf)}
         <button class="side-out" title="Abmelden" aria-label="Abmelden">${icon('logout', 17)}</button>
       </form>

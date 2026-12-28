@@ -84,7 +84,7 @@ export function visitor(base, extraHeaders = {}) {
       return { status: res.status, location: res.headers.get('location'), headers: res.headers, text: await res.text() };
     },
     async login(email, password = PASSWORD) {
-      return v.post('/anmelden', { email, password });
+      return v.post('/login', { email, password });
     },
   };
   return v;

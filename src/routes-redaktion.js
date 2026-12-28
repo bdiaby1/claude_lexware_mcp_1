@@ -152,7 +152,7 @@ export function adminRoutes({ config, db, send, ctxOf }) {
   const r = express.Router();
 
   r.use((req, res, next) => {
-    if (!req.user) return res.redirect('/anmelden');
+    if (!req.user) return res.redirect('/login');
     if (req.user.role !== 'admin') return next('router');
     return next();
   });
@@ -461,7 +461,7 @@ export function adminRoutes({ config, db, send, ctxOf }) {
     db.run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(pw), user.id);
     destroyUserSessions(db, user.id);
     clearCookie(res, req.cookieNames.session, req.secureCookies);
-    return res.redirect(303, '/anmelden');
+    return res.redirect(303, '/login');
   });
 
   return r;

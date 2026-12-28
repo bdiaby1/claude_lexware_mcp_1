@@ -51,7 +51,7 @@ test('Ersteinrichtung: ohne Schlüssel und mit falschem Schlüssel bleibt sie zu
   try {
     const v = visitor(zu.url);
     assert.equal((await v.get(PATH)).status, 410);
-    assert.equal((await v.post(PATH, KONTO, { from: '/anmelden' })).status, 410);
+    assert.equal((await v.post(PATH, KONTO, { from: '/login' })).status, 410);
     assert.equal(admins(zu.db), 0);
   } finally {
     await zu.stop();
@@ -62,7 +62,7 @@ test('Ersteinrichtung: ohne Schlüssel und mit falschem Schlüssel bleibt sie zu
     const v = visitor(app.url);
     for (const falsch of ['falsch', `${TOKEN}x`, TOKEN.slice(0, -1), TOKEN.toUpperCase()]) {
       assert.equal((await v.get(`/ersteinrichtung/${falsch}`)).status, 410, falsch);
-      assert.equal((await v.post(`/ersteinrichtung/${falsch}`, KONTO, { from: '/anmelden' })).status, 410, falsch);
+      assert.equal((await v.post(`/ersteinrichtung/${falsch}`, KONTO, { from: '/login' })).status, 410, falsch);
     }
     assert.equal(admins(app.db), 0);
 
@@ -118,10 +118,10 @@ test('Ersteinrichtung: legt genau ein Konto an und gilt danach nie wieder', asyn
     // Danach ist der Link für immer zu, auch mit dem richtigen Schlüssel.
     const fremd = visitor(app.url);
     assert.equal((await fremd.get(PATH)).status, 410);
-    const zweite = await fremd.post(PATH, { ...KONTO, email: 'zweite@redaktion.example' }, { from: '/anmelden' });
+    const zweite = await fremd.post(PATH, { ...KONTO, email: 'zweite@redaktion.example' }, { from: '/login' });
     assert.equal(zweite.status, 410);
     assert.equal(admins(app.db), 1);
-    assert.equal((await fremd.get('/redaktion')).location, '/anmelden');
+    assert.equal((await fremd.get('/redaktion')).location, '/login');
 
     // Das neue Konto meldet sich ganz normal an.
     const neu = visitor(app.url);
@@ -155,7 +155,7 @@ test('Ersteinrichtung: gibt es schon eine Redaktion, bleibt der Link zu', async 
     await addAdmin(app.db);
     const v = visitor(app.url);
     assert.equal((await v.get(PATH)).status, 410);
-    assert.equal((await v.post(PATH, KONTO, { from: '/anmelden' })).status, 410);
+    assert.equal((await v.post(PATH, KONTO, { from: '/login' })).status, 410);
     assert.equal(admins(app.db), 1);
   } finally {
     await app.stop();
@@ -242,7 +242,7 @@ test('Gilt eine https-Adresse, tragen alle Cookies das Kennzeichen Secure', asyn
   const app = await startApp({ baseUrl: 'https://radar.test.example' });
   try {
     await addAdmin(app.db);
-    const res = await fetch(`${app.url}/anmelden`);
+    const res = await fetch(`${app.url}/login`);
     assert.match(res.headers.getSetCookie()[0], /^__Host-pr_csrf=[\w-]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=86400; Secure$/);
     const v = visitor(app.url);
     const login = await v.login('redaktion@test.example');
@@ -250,7 +250,7 @@ test('Gilt eine https-Adresse, tragen alle Cookies das Kennzeichen Secure', asyn
     const cookies = login.headers.getSetCookie();
     assert.ok(cookies.length >= 2);
     for (const c of cookies) assert.match(c, /; Secure$/, c);
-    const raus = await v.post('/abmelden', {}, { from: '/redaktion' });
+    const raus = await v.post('/logout', {}, { from: '/redaktion' });
     for (const c of raus.headers.getSetCookie()) assert.match(c, /; Secure$/, c);
   } finally {
     await app.stop();
@@ -259,7 +259,7 @@ test('Gilt eine https-Adresse, tragen alle Cookies das Kennzeichen Secure', asyn
   // Ohne https-Adresse und ohne Proxy bleibt das Kennzeichen weg, sonst ginge die Anmeldung am eigenen Rechner nicht.
   const lokal = await startApp();
   try {
-    const res = await fetch(`${lokal.url}/anmelden`);
+    const res = await fetch(`${lokal.url}/login`);
     assert.doesNotMatch(res.headers.getSetCookie()[0], /Secure/);
   } finally {
     await lokal.stop();
@@ -287,11 +287,11 @@ test('Unter https gelten nur Cookies, die keine Nachbar-Seite unterschieben kann
     // Dasselbe Geheimnis unter dem alten Namen zählt nicht. So ein Cookie könnte eine Nachbar-Seite gesetzt haben.
     const fremd = await fetch(`${app.url}/redaktion`, { headers: { cookie: `pr_session=${token}` }, redirect: 'manual' });
     assert.equal(fremd.status, 302);
-    assert.equal(fremd.headers.get('location'), '/anmelden');
+    assert.equal(fremd.headers.get('location'), '/login');
 
     // Auch das Formular-Geheimnis kommt nur aus dem geschützten Cookie.
     const body = new URLSearchParams({ _csrf: 'untergeschoben-0123456789abc', email: 'redaktion@test.example', password: PASSWORD });
-    const formular = await fetch(`${app.url}/anmelden`, {
+    const formular = await fetch(`${app.url}/login`, {
       method: 'POST', body, redirect: 'manual',
       headers: { cookie: 'pr_csrf=untergeschoben-0123456789abc', 'content-type': 'application/x-www-form-urlencoded' },
     });
@@ -339,9 +339,9 @@ test('Umzug: Mit MOVED_TO leitet die App jede Anfrage an die neue Adresse weiter
     assert.equal(start.headers.get('location'), 'https://app.neu.example/');
 
     // Auch ein Formular geht weiter. Die neue Adresse lehnt es dann selbst ab.
-    const formular = await fetch(`${base}/anmelden`, { method: 'POST', body: 'x=1', redirect: 'manual' });
+    const formular = await fetch(`${base}/login`, { method: 'POST', body: 'x=1', redirect: 'manual' });
     assert.equal(formular.status, 307);
-    assert.equal(formular.headers.get('location'), 'https://app.neu.example/anmelden');
+    assert.equal(formular.headers.get('location'), 'https://app.neu.example/login');
 
     // Ein Pfad mit zwei Schrägstrichen bleibt auf der neuen Adresse und führt nicht woanders hin.
     const doppelt = await fetch(`${base}//boese.example/x`, { redirect: 'manual' });
@@ -385,7 +385,7 @@ test('Suchmaschinen bleiben draußen', async () => {
     const robots = await fetch(`${app.url}/robots.txt`);
     assert.equal(robots.status, 200);
     assert.equal(await robots.text(), 'User-agent: *\nDisallow: /\n');
-    for (const path of ['/anmelden', '/healthz', '/static/css/app.css', PATH]) {
+    for (const path of ['/login', '/healthz', '/static/css/app.css', PATH]) {
       const res = await fetch(`${app.url}${path}`, { redirect: 'manual' });
       assert.equal(res.headers.get('x-robots-tag'), 'noindex, nofollow', path);
     }

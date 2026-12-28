@@ -10,7 +10,7 @@ test('Ohne Anmeldung führt jede Seite zur Anmeldung', async () => {
     for (const path of ['/', '/ausgabe', '/projekte/1', '/redaktion', '/redaktion/kunden', '/gibt-es-nicht']) {
       const r = await v.get(path);
       assert.equal(r.status, 302, path);
-      assert.equal(r.location, '/anmelden', path);
+      assert.equal(r.location, '/login', path);
     }
   } finally {
     await app.stop();
@@ -20,7 +20,7 @@ test('Ohne Anmeldung führt jede Seite zur Anmeldung', async () => {
 test('Schutz-Header und Cookies sind gesetzt', async () => {
   const app = await startApp();
   try {
-    const res = await fetch(`${app.url}/anmelden`);
+    const res = await fetch(`${app.url}/login`);
     const csp = res.headers.get('content-security-policy');
     assert.match(csp, /default-src 'self'/);
     assert.match(csp, /script-src 'self'/);
@@ -61,9 +61,40 @@ test('Anmeldung: falsches Passwort, unbekanntes Konto, dann richtig', async () =
     assert.match(user.password_hash, /^scrypt\$/);
     assert.equal(app.db.get('SELECT COUNT(*) AS n FROM sessions WHERE token_hash = ?', v.jar.get('pr_session')).n, 0);
 
+    const raus = await v.post('/logout', {}, { from: '/redaktion' });
+    assert.equal(raus.status, 303);
+    assert.equal((await v.get('/redaktion')).location, '/login');
+  } finally {
+    await app.stop();
+  }
+});
+
+test('Die früheren Adressen /anmelden und /abmelden gelten weiter', async () => {
+  const app = await startApp();
+  try {
+    const admin = await addAdmin(app.db);
+    const v = visitor(app.url);
+
+    // Ein altes Lesezeichen führt zur neuen Adresse.
+    const alt = await v.get('/anmelden');
+    assert.equal(alt.status, 301);
+    assert.equal(alt.location, '/login');
+    assert.match((await v.get('/login')).text, /action="\/login"/);
+
+    // Ein Formular von einer noch offenen alten Seite meldet trotzdem an und wieder ab.
+    const rein = await v.post('/anmelden', { email: admin.email, password: PASSWORD }, { from: '/login' });
+    assert.equal(rein.status, 303);
+    assert.equal(rein.location, '/');
+    const seite = await v.get('/redaktion');
+    assert.equal(seite.status, 200);
+    assert.match(seite.text, /action="\/logout"/);
     const raus = await v.post('/abmelden', {}, { from: '/redaktion' });
     assert.equal(raus.status, 303);
-    assert.equal((await v.get('/redaktion')).location, '/anmelden');
+    assert.equal(raus.location, '/login');
+    assert.equal((await v.get('/redaktion')).location, '/login');
+
+    // Auch die alte Adresse nimmt kein Formular ohne Geheimnis an.
+    assert.equal((await v.post('/anmelden', { email: admin.email, password: PASSWORD }, { csrf: null })).status, 403);
   } finally {
     await app.stop();
   }

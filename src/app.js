@@ -134,7 +134,7 @@ export function createApp({ config, db }) {
     return send(res, messagePage(ctxOf(req), {
       title: 'Die Seite ist abgelaufen',
       text: 'Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
-      link: req.user ? '/' : '/anmelden',
+      link: req.user ? '/' : '/login',
       linkLabel: 'Neu laden',
     }), 403);
   });
@@ -147,16 +147,19 @@ export function createApp({ config, db }) {
   };
 
   app.get('/', (req, res) => {
-    if (!req.user) return res.redirect('/anmelden');
+    if (!req.user) return res.redirect('/login');
     return res.redirect(req.user.role === 'admin' ? '/redaktion' : '/eingang');
   });
 
-  app.get('/anmelden', (req, res) => {
+  app.get('/login', (req, res) => {
     if (req.user) return res.redirect('/');
     return send(res, loginPage(ctxOf(req)));
   });
 
-  app.post('/anmelden', async (req, res) => {
+  // Die frühere Adresse führt weiter. Ein Formular von einer noch offenen alten Seite kommt trotzdem an.
+  app.get('/anmelden', (req, res) => res.redirect(301, '/login'));
+
+  app.post(['/login', '/anmelden'], async (req, res) => {
     const email = String(req.body.email || '').trim().slice(0, 200);
     const password = String(req.body.password || '');
     const sender = senderKey(req.ip);
@@ -181,16 +184,16 @@ export function createApp({ config, db }) {
     return res.redirect(303, '/');
   });
 
-  app.post('/abmelden', (req, res) => {
+  app.post(['/logout', '/abmelden'], (req, res) => {
     destroySession(db, req.sessionToken);
     clearCookie(res, req.cookieNames.session, req.secureCookies);
-    res.redirect(303, '/anmelden');
+    res.redirect(303, '/login');
   });
 
   const inviteGone = (req, res) => send(res, messagePage(ctxOf(req), {
     title: 'Dieser Link gilt nicht mehr',
     text: 'Der Einladungslink ist abgelaufen oder wurde schon benutzt. Bitte fordern Sie einen neuen an.',
-    link: '/anmelden',
+    link: '/login',
     linkLabel: 'Zur Anmeldung',
   }), 410);
 

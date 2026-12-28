@@ -102,7 +102,7 @@ export function customerRoutes({ config, db, send, ctxOf }) {
   const r = express.Router();
 
   r.use((req, res, next) => {
-    if (!req.user) return res.redirect('/anmelden');
+    if (!req.user) return res.redirect('/login');
     if (req.user.role !== 'kunde') return next('router');
     const customer = getCustomer(db, req.user.customer_id);
     if (!customer || !customer.active) {
@@ -111,7 +111,7 @@ export function customerRoutes({ config, db, send, ctxOf }) {
       return send(res, messagePage(ctxOf(req), {
         title: 'Ihr Zugang ist abgeschaltet',
         text: 'Bitte melden Sie sich bei uns, wenn das ein Versehen ist.',
-        link: '/anmelden',
+        link: '/login',
         linkLabel: 'Zur Anmeldung',
       }), 403);
     }
@@ -283,7 +283,7 @@ export function customerRoutes({ config, db, send, ctxOf }) {
     db.run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(pw), user.id);
     destroyUserSessions(db, user.id);
     clearCookie(res, req.cookieNames.session, req.secureCookies);
-    return res.redirect(303, '/anmelden');
+    return res.redirect(303, '/login');
   });
 
   return r;

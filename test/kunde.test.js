@@ -271,7 +271,7 @@ test('Entscheiden: nur im eigenen Gebiet, nur Veröffentlichtes, nur bekannte An
     assert.equal(db.get('SELECT COUNT(*) AS n FROM decisions').n, 0);
 
     // Das Ziel nach der Entscheidung bleibt in der App.
-    for (const ziel of ['https://boese.example/', '//boese.example/eingang', '/redaktion', '/abmelden', 'javascript:alert(1)', '']) {
+    for (const ziel of ['https://boese.example/', '//boese.example/eingang', '/redaktion', '/logout', '/abmelden', 'javascript:alert(1)', '']) {
       const res = await post(s.muenchen.projectId, { status: 'uebernommen', zurueck: ziel });
       assert.equal(res.status, 303, ziel);
       assert.equal(res.location, `/eingang?p=${s.muenchen.projectId}#p${s.muenchen.projectId}`, ziel);
@@ -287,8 +287,8 @@ test('Entscheiden: nur im eigenen Gebiet, nur Veröffentlichtes, nur bekannte An
 
     // Ein Kunde ohne Zugang entscheidet nichts.
     const fremd = visitor(s.app.url);
-    const ohne = await fremd.post(`/projekte/${s.muenchen.projectId}/entscheidung`, { status: 'aussortiert' }, { from: '/anmelden' });
-    assert.equal(ohne.location, '/anmelden');
+    const ohne = await fremd.post(`/projekte/${s.muenchen.projectId}/entscheidung`, { status: 'aussortiert' }, { from: '/login' });
+    assert.equal(ohne.location, '/login');
     assert.equal(db.get('SELECT status FROM decisions').status, 'uebernommen');
   } finally {
     await s.app.stop();
@@ -382,7 +382,7 @@ test('Abgeschalteter Kunde verliert den Zugang sofort', async () => {
     const r = await v.get('/eingang');
     assert.equal(r.status, 403);
     assert.match(r.text, /Ihr Zugang ist abgeschaltet/);
-    assert.equal((await v.get('/eingang')).location, '/anmelden');
+    assert.equal((await v.get('/eingang')).location, '/login');
   } finally {
     await s.app.stop();
   }

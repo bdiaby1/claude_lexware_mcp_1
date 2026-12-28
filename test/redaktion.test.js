@@ -256,7 +256,7 @@ test('Lizenzgebiet verkleinern kürzt den Filter und abschalten meldet ab', asyn
 
     await s.red.post(`/redaktion/kunden/${s.kunde.id}`, { name: 'Kunde DACH', licence: ['AT'] });
     assert.equal(db.get('SELECT active FROM customers WHERE id = ?', s.kunde.id).active, 0);
-    assert.equal((await s.k.get('/ausgabe')).location, '/anmelden');
+    assert.equal((await s.k.get('/ausgabe')).location, '/login');
   } finally {
     await s.app.stop();
   }

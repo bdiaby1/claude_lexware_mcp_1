@@ -29,7 +29,7 @@ export function loginPage(ctx, { error = '', email = '' } = {}) {
       <h2>Anmelden</h2>
       <p class="muted">Ihr Zugang zum Projektradar.</p>
       ${errorBox(error)}
-      <form method="post" action="/anmelden" class="form">
+      <form method="post" action="/login" class="form">
         ${csrfField(ctx.csrf)}
         <label class="field"><span>E-Mail</span>
           <input type="email" name="email" value="${email}" autocomplete="username" required autofocus></label>
